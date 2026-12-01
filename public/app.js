@@ -39,8 +39,8 @@
     let status={liveAI:false,sharedStorage:false};
     try{status=await getJSON('/api/status');}catch{}
     state.sharedStorage=status.sharedStorage===true;
-    text('#status-label',status.liveAI?'Live AI ready':'Demo court open');
-    text('#deployment-note',(status.liveAI?'Live AI responses.':'Guided demo — scripted responses, not live AI.')+(state.sharedStorage?' Shared rooms are available.':' Shared rooms and gallery publishing are unavailable; the gallery contains sample questions.'));
+    text('#status-label',status.liveAI?'Gemini configured':'Demo court open');
+    text('#deployment-note',(status.liveAI?'Each hearing shows whether Gemini generated the testimony.':'This court uses scripted hearings.')+(state.sharedStorage?' Shared rooms are available.':' Shared rooms and gallery publishing are unavailable. You can browse the sample gallery.'));
     ['#create-room','#join-room','#share-case','#publish-topic'].forEach(id=>{$(id).disabled=!state.sharedStorage;});
   }
 
@@ -82,16 +82,19 @@
     if(state.mode==='human-ai'&&safe($('#human-argument').value).length<7){toast('Write your opening argument first.');$('#human-argument').focus();return;}
     if(state.loading)return;
     state.loading=true;const submit=$('#start-debate');submit.disabled=true;text(submit,'The court is assembling…');
+    const mode=state.mode, argument=mode==='human-ai'?$('#human-argument').value:'';
     let trial;
-    try{trial=await post('/api/debate',{topic,mode:state.mode,argument:$('#human-argument').value});if(trial.notice)toast(trial.notice);else if(trial.source==='ai')toast('Your AI courtroom is in session.');}
-    catch{trial=fallbackTrial(topic,$('#human-argument').value,state.mode);toast('Live responses are unavailable. Showing the guided demo.');}
+    try{trial=await post('/api/debate',{topic,mode,argument});if(trial.notice)toast(trial.notice);else if(trial.source==='ai')toast('Your AI courtroom is in session.');}
+    catch{trial=fallbackTrial(topic,argument,mode);trial.notice='The debate server could not be reached. Showing a guided demo.';toast(trial.notice);}
+    trial.mode=mode;
     state.trial=trial;state.index=-1;state.juryVote=null;state.loading=false;submit.disabled=false;text(submit,'Open another case ↗');
     $('#jury-ballot').hidden=false;$$('.jury-votes button').forEach(b=>{b.classList.remove('is-selected');b.setAttribute('aria-pressed','false');});text('#jury-feedback','The jury is listening. Make your choice at any point during the case.');
     $('#dossier-action').disabled=false;$('#objection-action').disabled=false;
     $('#verdict-panel').hidden=true;$('#replay-card').hidden=true;$('#rebuttal-card').hidden=true;
     $('#transcript-feed').replaceChildren();$('#trial-stage').classList.remove('has-witness');
     text('#case-number','NO. '+String(Math.floor(Math.random()*899)+101));
-    text('#evidence-summary',`The court is examining: ${trial.topic}`);text('#court-state-label','HEARING IN PROGRESS');
+    const source=trial.source==='ai'?'Gemini generated this hearing.':trial.notice||'This hearing uses scripted testimony.';
+    text('#evidence-summary',`${trial.topic} · ${source}`);text('#court-state-label','HEARING IN PROGRESS');
     $('#next-scene').disabled=false;$('#witness-action').disabled=false;$('#verdict-action').disabled=true;$('#replay-action').disabled=true;
     showScene(0);$('#trial-stage').scrollIntoView({behavior:'smooth',block:'center'});
   }
@@ -100,19 +103,22 @@
   const actionStatus={judge:'The bench is speaking',advocate:'The affirmative takes the floor',opponent:'The opposition responds',witness:'A new perspective enters',human:'Your statement is heard'};
   function showScene(i){
     if(!state.trial||i<0||i>=state.trial.events.length)return;
+    if(i===state.trial.events.length-1 && state.trial.verdictDirty){deliverVerdict();return;}
     state.index=i;const event=state.trial.events[i];const last=i===state.trial.events.length-1;
     $('#trial-stage').dataset.speaker=event.role;
     $('#trial-stage').classList.toggle('has-witness',state.trial.events.slice(0,i+1).some(e=>e.role==='witness'));
     text('#speaking-badge','◉ '+roleLabel[event.role]+' · '+event.tag);
-    text('.advocate-character .character-label',state.mode==='human-ai'?'YOU / THE CHALLENGER':'THE ADVOCATE');
-    text('#stage-pill',event.verdict?'◆ VERDICT RENDERED':'● LIVE TESTIMONY');
+    text('.advocate-character .character-label',state.trial.mode==='human-ai'?'YOU / THE CHALLENGER':'THE ADVOCATE');
+    const source=event.source||state.trial.source;
+    text('#stage-pill',event.role==='human'?'● YOUR TESTIMONY':(source==='ai'?'● GEMINI':'● GUIDED DEMO')+(event.verdict?' VERDICT':' HEARING'));
     text('#stage-subtitle',`“${event.text}”`);
     text('#scene-progress',`${String(i+1).padStart(2,'0')} / ${String(state.trial.events.length).padStart(2,'0')} — ${event.tag.toLowerCase()}`);
     text('#court-state-label',last?'VERDICT ISSUED':'HEARING IN PROGRESS');
     $('#scene-rail span').style.width=String((i+1)/state.trial.events.length*100)+'%';
     $('#next-scene').disabled=last;$('#witness-action').disabled=last||i<2||event.role==='witness'||i>=state.trial.events.findIndex(e=>e.role==='witness');$('#verdict-action').disabled=last||i<2;$('#replay-action').disabled=i<1;
     text('#next-scene',last?'Hearing complete ✓':'Next testimony →');
-    $('#rebuttal-card').hidden=state.mode!=='human-ai'||last||i<2||i>=state.trial.events.findIndex(e=>e.role==='witness');
+    $('#rebuttal-card').hidden=state.trial.mode!=='human-ai'||last||i<2||i>=state.trial.events.findIndex(e=>e.role==='witness');
+    if(!$('#replay-card').hidden)refreshReplay();
     renderTranscript(i);speak(event);
     if(last)renderVerdict();else $('#verdict-panel').hidden=true;
   }
@@ -128,14 +134,17 @@
   }
   $('#next-scene').addEventListener('click',()=>{if(state.trial)showScene(state.index+1);});
   $('#witness-action').addEventListener('click',()=>{if(!state.trial)return;const idx=state.trial.events.findIndex((e,i)=>e.role==='witness'&&i>state.index);if(idx>=0){showScene(idx);toast('The court calls an unexpected witness.');}});
-  async function deliverVerdict(){if(!state.trial||state.index<2||state.loading)return;
+  async function deliverVerdict(){if(!state.trial||state.loading)return;
     state.loading=true;$('#verdict-action').disabled=true;
     const existing=state.trial.verdict;
-    if(state.mode==='human-ai'&&state.trial.events.some(e=>e.role==='human')){
-      try{const data=await post('/api/verdict',{topic:state.trial.topic,events:state.trial.events.filter(e=>!e.verdict).map(e=>({role:e.role,text:e.text}))});state.trial.verdict=data.verdict;}
-      catch{state.trial.verdict={...existing,decision:'Conditional / inconclusive',reason:'The court has heard your rebuttals. A definitive conclusion would require verifying the evidence presented by both sides.'};}
+    const trial=state.trial;
+    if(trial.mode==='human-ai'&&trial.verdictDirty){
+      try{const data=await post('/api/verdict',{topic:trial.topic,events:trial.events.filter(e=>!e.verdict).map(e=>({role:e.role,text:e.text}))});trial.verdict=data.verdict;trial.events.at(-1).source=data.source;}
+      catch{trial.events.at(-1).source='demo';trial.verdict={...existing,decision:'Conditional / inconclusive',reason:'The court has heard your rebuttals. A definitive conclusion would require verifying the evidence presented by both sides.',caution:'Guided demo verdict.'};}
+      trial.verdictDirty=false;
     }
-    const last=state.trial.events.length-1;state.trial.events[last].text=state.trial.verdict.reason;state.loading=false;showScene(last);
+    state.loading=false;if(state.trial!==trial)return;
+    const last=trial.events.length-1;trial.events[last].text=trial.verdict.reason;showScene(last);
   }
   $('#verdict-action').addEventListener('click',deliverVerdict);
   function renderVerdict(){const v=state.trial?.verdict;if(!v)return;
@@ -153,10 +162,13 @@
   $('#submit-rebuttal').addEventListener('click',async()=>{
     const arg=safe($('#rebuttal-text').value);if(arg.length<5){toast('Give the opposing lawyer something substantial to respond to.');return;}
     if(!state.trial)return;const btn=$('#submit-rebuttal');btn.disabled=true;text(btn,'Considering your argument…');
-    let aiResponse;try{const data=await post('/api/rebuttal',{topic:state.trial.topic,argument:arg});aiResponse=data.response;}catch{aiResponse=`You raise a point, but what evidence could verify it? Which counterexample would make you reconsider your position?`}
-    const insert=state.index+1;
-    state.trial.events.splice(insert,0,{role:'human',tag:'YOUR REBUTTAL',text:arg},{role:'opponent',tag:'AI COUNTERARGUMENT',text:aiResponse});
-    $('#replay-slider').max=state.trial.events.length-1;$('#rebuttal-text').value='';btn.disabled=false;text(btn,'Present rebuttal ↗');showScene(insert);toast('Your rebuttal has entered the record.');
+    const trial=state.trial, insert=state.index+1;
+    let reply={source:'demo',response:'What evidence could verify your claim? Which counterexample would make you reconsider?'};
+    try{reply=await post('/api/rebuttal',{topic:trial.topic,argument:arg});}catch{}
+    btn.disabled=false;text(btn,'Present rebuttal ↗');if(state.trial!==trial)return;
+    trial.verdictDirty=true;
+    trial.events.splice(insert,0,{role:'human',tag:'YOUR REBUTTAL',text:arg},{role:'opponent',source:reply.source,tag:reply.source==='ai'?'AI COUNTERARGUMENT':'GUIDED COUNTERARGUMENT',text:reply.response});
+    $('#replay-slider').max=trial.events.length-1;$('#rebuttal-text').value='';showScene(insert);toast('Your rebuttal has entered the record.');
   });
 
   // Extra jury experience: this is one person's private vote, not a simulated crowd poll.
@@ -165,7 +177,7 @@
     const labels={for:'support the motion',against:'oppose the motion',undecided:'remain undecided'};
     if(!state.juryVote){text('#jury-feedback','Your personal ballot is optional. No votes are collected from other users.');return;}
     const verdictShown=!$('#verdict-panel').hidden;
-    text('#jury-feedback',verdictShown?`You chose to ${labels[state.juryVote]}. The AI judge concluded: ${state.trial.verdict?.decision||'No verdict yet'}. Different perspectives can coexist.`:`Your private ballot: you ${labels[state.juryVote]}. The judge has not announced a verdict yet.`);
+    text('#jury-feedback',verdictShown?`You chose to ${labels[state.juryVote]}. The judge’s decision was “${state.trial.verdict.decision}”.`:`Your private ballot: you ${labels[state.juryVote]}. The judge has not announced a verdict yet.`);
   }
   $$('.jury-votes button').forEach(button=>button.addEventListener('click',()=>{
     if(!state.trial)return;
@@ -187,9 +199,10 @@
   // Download a self-contained transcript locally. No personal data is uploaded to export it.
   $('#dossier-action').addEventListener('click',()=>{
     const trial=state.trial;if(!trial){toast('Open a case first.');return;}
-    const lines=['VERDICTA — CASE DOSSIER','THE COURT OF IDEAS','',`Case: ${trial.topic}`,`Saved: ${new Date().toLocaleString()}`,`Source: ${trial.source==='ai'?'Live AI-generated responses':'Guided demo / locally simulated'}`,`Mode: ${state.mode}`,'','TESTIMONY'];
+    const lines=['VERDICTA — CASE DOSSIER','THE COURT OF IDEAS','',`Case: ${trial.topic}`,`Saved: ${new Date().toLocaleString()}`,`Opening hearing: ${trial.source==='ai'?'Gemini-generated':'Guided demo'}`,`Mode: ${trial.mode}`,'','TESTIMONY'];
     trial.events.forEach((ev,i)=>{lines.push('',`${i+1}. ${roleLabel[ev.role]||ev.role} — ${ev.tag}`,ev.text);});
-    if(trial.verdict){lines.push('',"JUDGE\'S REPORT",trial.verdict.decision||'Undetermined',trial.verdict.reason||'');}
+    if(trial.verdictDirty){lines.push('',"JUDGE'S REPORT",'A revised verdict is pending.');}
+    else if(trial.verdict){lines.push('',"JUDGE'S REPORT",trial.verdict.decision||'Undetermined',trial.verdict.reason||'',trial.verdict.caution||'');}
     if(state.juryVote)lines.push('','YOUR PRIVATE JURY BALLOT',state.juryVote);
     lines.push('','Important: AI-generated statements and the court verdict are not independently verified facts.');
     const file=new Blob([lines.join('\n')],{type:'text/plain;charset=utf-8'});

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
+import { GoogleGenAI } from '@google/genai';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const localServer = !!process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
@@ -15,8 +16,12 @@ if (localServer && fs.existsSync(envPath)) for (const line of fs.readFileSync(en
   if (match && !process.env[match[1]]) process.env[match[1]] = match[2].replace(/^['"]|['"]$/g, '');
 }
 const PORT = Number(process.env.PORT) || 3000;
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY?.trim();
+const modelSetting = process.env.GEMINI_MODEL?.trim().replace(/^models\//, '');
+const GEMINI_MODEL = modelSetting || 'gemini-3.5-flash-lite';
+const validModel = /^gemini-[\w.-]{1,70}$/.test(GEMINI_MODEL);
+// The SDK pairs a Netlify-provided key with GOOGLE_GEMINI_BASE_URL at runtime.
+const geminiClient = GEMINI_API_KEY && new GoogleGenAI({ apiKey: GEMINI_API_KEY, vertexai: false });
 const galleryFile = path.join(dataDir, 'gallery.json');
 const roomsFile = path.join(dataDir, 'rooms.json');
 
@@ -80,18 +85,34 @@ const demoRounds = (topic, mode='ai-ai', userArgument='') => {
   return {topic:t,source:'demo',focus,events,verdict:{decision:'Conditional / inconclusive',support:73,challenge:68,evidence:42,reason:verdict,caution:'Illustrative demo — no independent sources were verified.'}};
 };
 const extractJSON = raw => {const t = raw.trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,''); const a=t.indexOf('{'), b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('Invalid AI response');return JSON.parse(t.slice(a,b+1));};
-const gemini = async (instruction, text, timeout=19000) => {
-  const controller = new AbortController(); const timer = setTimeout(()=>controller.abort(),timeout);
+const gemini = async (instruction, text) => {
+  if (!validModel) throw new Error('The configured model ID is invalid');
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`,{
-      method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':GEMINI_API_KEY},signal:controller.signal,
-      body:JSON.stringify({systemInstruction:{parts:[{text:instruction}]},contents:[{role:'user',parts:[{text}]}],generationConfig:{temperature:0.65,responseMimeType:'application/json'}})
+    const result = await geminiClient.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: text,
+      config: {
+        systemInstruction: instruction,
+        responseMimeType: 'application/json',
+        maxOutputTokens: 1600,
+        httpOptions: { timeout: 19000, retryOptions: { attempts: 1 } },
+        abortSignal: AbortSignal.timeout(19000),
+      },
     });
-    if(!response.ok) throw new Error(`AI provider returned ${response.status}`);
-    const result = await response.json();
-    return extractJSON(result.candidates?.[0]?.content?.parts?.map(x=>x.text||'').join('')||'');
-  } finally { clearTimeout(timer); }
+    return extractJSON(result.text || '');
+  } catch (error) {
+    // Provider errors can contain request details. Return only safe, actionable categories.
+    if (error.name === 'TimeoutError' || error.name === 'AbortError' || error.status === 408) throw new Error('The AI request timed out');
+    if (/API_KEY_INVALID|API key not valid/i.test(error.message)) throw new Error('The provider rejected the API key');
+    const messages = {400:'The provider rejected the request',401:'AI authentication failed',402:'The AI credit balance is insufficient',403:'The provider denied access',404:'The selected model is unavailable',429:'The AI usage limit was reached'};
+    throw new Error(messages[error.status] || (error instanceof SyntaxError ? 'The provider returned incomplete testimony' : 'The provider could not complete the request'));
+  }
 };
+const testimony = value => {
+  if (typeof value !== 'string' || !safeText(value)) throw new Error('The provider returned incomplete testimony');
+  return safeText(value);
+};
+const score = (value, fallback) => typeof value === 'number' && Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : fallback;
 const chooseText = (v, fallback) => typeof v==='string'&&v.trim() ? safeText(v) : fallback;
 const makeLiveDebate = async (topic, mode, userArgument) => {
   const skeleton=demoRounds(topic,mode,userArgument);
@@ -103,12 +124,12 @@ const makeLiveDebate = async (topic, mode, userArgument) => {
       gemini(`${safety} You are the opposing advocate. Argue the strongest defensible case AGAINST the proposal. If a human argument is provided, address it. Respond {"opening":"...","rebuttal":"..."}.`,JSON.stringify({topic,userArgument}))
     ]);
     const e=skeleton.events;
-    e[1].text=chooseText(forRes.opening,e[1].text);e[3].text=chooseText(forRes.rebuttal,e[3].text);
-    e[2].text=chooseText(againstRes.opening,e[2].text);e[4].text=chooseText(againstRes.rebuttal,e[4].text);
+    e[1].text=testimony(forRes.opening);e[3].text=testimony(forRes.rebuttal);
+    e[2].text=testimony(againstRes.opening);e[4].text=testimony(againstRes.rebuttal);
     const judgeRes=await gemini(`${safety} You are an impartial judge. Independently compare two arguments, separate fact from speculation, identify one missing perspective, and write a cautious verdict. Do not call unverified statements proven facts. Respond {"witness":"first-person fictional witness perspective, explicitly illustrative","verdict":"...","decision":"Conditional / inconclusive or Supported with caveats or Not supported on available arguments","support":0,"challenge":0,"evidence":0}. Integers 0-100 are illustrative argument-quality indicators, NOT probabilities.`,JSON.stringify({topic,affirmative:[e[1].text,e[3].text],negative:[e[2].text,e[4].text]}));
-    e[5].text=chooseText(judgeRes.witness,e[5].text);e[6].text=chooseText(judgeRes.verdict,e[6].text);
-    return {...skeleton,source:'ai',events:e,verdict:{decision:chooseText(judgeRes.decision,'Conditional / inconclusive'),support:Math.min(100,Math.max(0,Number(judgeRes.support)||70)),challenge:Math.min(100,Math.max(0,Number(judgeRes.challenge)||70)),evidence:Math.min(100,Math.max(0,Number(judgeRes.evidence)||45)),reason:e[6].text,caution:'AI-generated reasoning; review sources and factual claims independently.'}};
-  } catch(err) {return {...skeleton,source:'demo-fallback',notice:`Live AI was unavailable (${err.message}). Showing a guided demo instead.`};}
+    e[5].text=testimony(judgeRes.witness);e[6].text=testimony(judgeRes.verdict);
+    return {...skeleton,source:'ai',events:e,verdict:{decision:chooseText(judgeRes.decision,'Conditional / inconclusive'),support:score(judgeRes.support,70),challenge:score(judgeRes.challenge,70),evidence:score(judgeRes.evidence,45),reason:e[6].text,caution:'AI-generated reasoning; review sources and factual claims independently.'}};
+  } catch(err) {return {...demoRounds(topic,mode,userArgument),source:'demo-fallback',notice:`${err.message}. Showing a guided demo.`};}
 };
 
 const makeLiveHumanDebate = async (topic, userArgument) => {
@@ -116,18 +137,18 @@ const makeLiveHumanDebate = async (topic, userArgument) => {
   const e=result.events;
   try{
     const against=await gemini('You are a critical but respectful opposing advocate debating a real person. Challenge the exact human opening argument, ask a pointed question, avoid fabricated citations and state uncertainty. Output JSON {"response":"..."}, max 100 words.',JSON.stringify({topic,argument:userArgument}));
-    e[2].text=chooseText(against.response,e[2].text);
+    e[2].text=testimony(against.response);
     const judgment=await gemini('You are a fair courtroom judge. Consider the human position and the AI challenge. Generate one illustrative third-party witness perspective (clearly fictional) and a nuanced verdict; do not pretend unsupported claims were fact-checked. Output JSON {"witness":"...","verdict":"...","decision":"...","support":65,"challenge":65,"evidence":40}. Scores are illustrative quality meters, not fact-check confidence.',JSON.stringify({topic,human:userArgument,opponent:e[2].text}));
-    e[3].text=chooseText(judgment.witness,e[3].text);
-    e[4].text=chooseText(judgment.verdict,e[4].text);
-    const bounded=v=>Math.min(100,Math.max(0,Number(v)||50));
+    e[3].text=testimony(judgment.witness);
+    e[4].text=testimony(judgment.verdict);
+    const bounded=v=>score(v,50);
     return {...result,source:'ai',events:e,verdict:{decision:chooseText(judgment.decision,'Conditional / inconclusive'),support:bounded(judgment.support),challenge:bounded(judgment.challenge),evidence:bounded(judgment.evidence),reason:e[4].text,caution:'AI reasoning is fallible. Check important factual claims independently.'}};
-  } catch(err){return {...result,source:'demo-fallback',notice:`Live AI was unavailable (${err.message}). Showing a guided demo instead.`};}
+  } catch(err){return {...demoRounds(topic,'human-ai',userArgument),source:'demo-fallback',notice:`${err.message}. Showing a guided demo.`};}
 };
 
 export const api = async (req,res,url) => {
   const pathname=url.pathname;
-  if (pathname==='/api/status'&&req.method==='GET') return send(res,200,{liveAI:!!GEMINI_API_KEY,sharedStorage:localServer,model: GEMINI_API_KEY?GEMINI_MODEL:null,version:'1.1'});
+  if (pathname==='/api/status'&&req.method==='GET') return send(res,200,{liveAI:!!geminiClient,sharedStorage:localServer,model:geminiClient && validModel ? GEMINI_MODEL : null,version:'1.2'});
   if (!localServer && (pathname.startsWith('/api/rooms') || (pathname==='/api/gallery' && req.method!=='GET'))) return send(res,503,{error:'Shared rooms and gallery publishing are unavailable in this demo. A hosted database must be configured first.'});
   if (pathname==='/api/debate'&&req.method==='POST'){
     const b=await body(req), topic=safeTopic(b.topic);
@@ -140,15 +161,16 @@ export const api = async (req,res,url) => {
     if(topic.length<8||argument.length<4)return send(res,400,{error:'Enter a topic and a substantive argument.'});
     let response=`Your response raises an interesting point: “${argument.slice(0,115)}${argument.length>115?'…':''}” But how would you test that claim, and what would change your mind? A persuasive argument needs specific, verifiable evidence and consideration of exceptions.`;
     let source='demo';
-    if(GEMINI_API_KEY)try{const a=await gemini('You are an opposing courtroom advocate. Critically but respectfully counter the user argument; use clear reasoning, no invented facts or citations. Respond JSON {"response":"..."}, max 90 words.',JSON.stringify({topic,argument}));response=chooseText(a.response,response);source='ai';}catch{}
+    if(GEMINI_API_KEY)try{const a=await gemini('You are an opposing courtroom advocate. Critically but respectfully counter the user argument; use clear reasoning, no invented facts or citations. Respond JSON {"response":"..."}, max 90 words.',JSON.stringify({topic,argument}));response=testimony(a.response);source='ai';}catch{}
     return send(res,200,{response,source});
   }
   if(pathname==='/api/verdict'&&req.method==='POST'){
     const b=await body(req), topic=safeTopic(b.topic), events=Array.isArray(b.events)?b.events.slice(0,30).map(e=>({role:clamp(e.role,20),text:safeText(e.text)})):[];
     if(topic.length<8)return send(res,400,{error:'Enter a valid topic.'});
     let verdict={decision:'Conditional / inconclusive',reason:'Both sides raise considerations worth testing. The most careful next step is to gather independently verified evidence, define clear standards and acknowledge unresolved uncertainties.',support:70,challenge:70,evidence:40,caution:'Demo reasoning; facts were not independently checked.'};
-    if(GEMINI_API_KEY)try{const a=await gemini('You are an impartial judge. Compare the actual statements, including any human rebuttals. Do not invent fact checks. Write a cautious and fair verdict. Return JSON {"decision":"...","reason":"...","support":65,"challenge":65,"evidence":40}. Values are illustrative reasoning-quality meters, not probabilities. 90 words maximum.',JSON.stringify({topic,events}));verdict={decision:clamp(a.decision,90)||verdict.decision,reason:clamp(a.reason,1100)||verdict.reason,support:Math.min(100,Math.max(0,Number(a.support)||70)),challenge:Math.min(100,Math.max(0,Number(a.challenge)||70)),evidence:Math.min(100,Math.max(0,Number(a.evidence)||40)),caution:'AI reasoning may be mistaken; important claims need independent fact-checking.'};}catch{}
-    return send(res,200,{verdict});
+    let source='demo';
+    if(GEMINI_API_KEY)try{const a=await gemini('You are an impartial judge. Compare the actual statements, including any human rebuttals. Do not invent fact checks. Write a cautious and fair verdict. Return JSON {"decision":"...","reason":"...","support":65,"challenge":65,"evidence":40}. Values are illustrative reasoning-quality meters, not probabilities. 90 words maximum.',JSON.stringify({topic,events}));verdict={decision:clamp(a.decision,90)||verdict.decision,reason:testimony(a.reason),support:score(a.support,70),challenge:score(a.challenge,70),evidence:score(a.evidence,40),caution:'AI reasoning may be mistaken; important claims need independent fact-checking.'};source='ai';}catch{}
+    return send(res,200,{verdict,source});
   }
   if(pathname==='/api/analyze'&&req.method==='POST'){
     const b=await body(req), input=safeText(b.text);

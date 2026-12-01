@@ -11,12 +11,13 @@ The interface takes its aesthetic from classical, warmly lit courthouses: glowin
 3. From the `verdicta` folder, enter:
 
    ```bash
+   npm ci
    npm start
    ```
 
 4. Visit **http://localhost:3000** in a browser.
 
-That's it. **No `npm install` is required.** This project uses the browser's native APIs and Node's built-in HTTP server, so there are no external JavaScript dependencies. If you want automatic server restart during development, use `npm run dev`.
+The frontend uses native browser APIs. The Node server uses Google's Gemini SDK. For automatic server restart during development, use `npm run dev`.
 
 If port 3000 is occupied, set `PORT=3001` in `.env` and open http://localhost:3001 instead.
 
@@ -26,7 +27,7 @@ Verdicta runs immediately as a **guided demo with no key**. The demo follows mea
 
 1. Make a copy of `.env.example` and name it `.env`.
 2. Set `GEMINI_API_KEY=YOUR_KEY_HERE` in `.env` (create an API key in Google AI Studio).
-3. Optionally change `GEMINI_MODEL=gemini-2.5-flash` to another model your account supports.
+3. The default model is `gemini-3.5-flash-lite`. Set `GEMINI_MODEL` to select another compatible text model.
 4. Restart the server with `npm start`.
 
 The key is used **on the server only**, never sent to frontend JavaScript. Please do **not** commit `.env` to GitHub. Gemini API usage is subject to the model's billing/rate limits. Each full AI-vs-AI trial may make multiple Gemini calls.
@@ -116,9 +117,9 @@ Netlify builds with `npm run check`, publishes `public`, and bundles `netlify/fu
 
 The existing `/api` routes for status, debates, rebuttals, verdicts, reasoning analysis and sample gallery reads run in Netlify Functions. The original cinematic UI and Node server are preserved.
 
-**Current public deployment is a guided demo.** No Gemini key or hosted database is configured. Scripted AI-vs-AI and Human-vs-AI hearings work, including witnesses, replay, jury ballots, objections and dossier downloads. Rooms and public gallery writes return an explicit 503 and their controls are disabled. No ephemeral function storage is presented as persistent storage.
+With Netlify AI Gateway enabled, the server uses the Gemini key and endpoint that Netlify supplies to the function. Gateway requests use the team's Netlify credits. The hearing identifies Gemini-generated testimony and shows a guided demo if generation fails. Rooms and public gallery writes require hosted storage and their controls stay disabled on this deployment.
 
-To enable live AI, add `GEMINI_API_KEY` in Netlify environment variables with Functions scope and redeploy. Optionally set `GEMINI_MODEL`. Never put keys in `public` or `netlify.toml`. Provider usage can incur charges; review your provider limits first.
+To use your own Google key, open **Project configuration → Environment variables** on the correct Netlify project. Create `GEMINI_API_KEY`, paste the raw key into **Value**, and include the **Production** context and **Functions** scope. Optionally create `GEMINI_MODEL` with the model ID. Redeploy after changing variables. Keep the key out of the frontend and Git.
 
 To enable shared storage, provision a hosted database such as Supabase and implement a transactional room/message/gallery storage adapter with schema migrations. Database credentials alone do not activate rooms in this release. Local `npm start` continues to use JSON persistence, including all room routes. No paid database was created.
 
