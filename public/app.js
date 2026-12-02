@@ -115,6 +115,11 @@
     let trial;
     try{trial=await post('/api/debate',{topic,mode,argument});if(trial.notice)toast(trial.notice);else if(trial.source==='ai')toast('Your AI courtroom is in session.');}
     catch{trial=fallbackTrial(topic,argument,mode);trial.notice='The debate server could not be reached. Showing a guided demo.';toast(trial.notice);}
+    mountHearing(trial,mode);
+  }
+  function mountHearing(trial,mode){
+    const submit=$('#start-debate');
+    $('#read-transcript').disabled=false;
     trial.mode=mode;
     state.trial=trial;state.index=-1;state.juryVote=null;state.loading=false;submit.disabled=false;text(submit,'Open another case ↗');
     $('#jury-ballot').hidden=false;$$('.jury-votes button').forEach(b=>{b.classList.remove('is-selected');b.setAttribute('aria-pressed','false');});text('#jury-feedback','The jury is listening. Make your choice at any point during the case.');
@@ -123,7 +128,7 @@
     $('#verdict-panel').hidden=true;$('#replay-card').hidden=true;$('#rebuttal-card').hidden=true;
     $('#transcript-feed').replaceChildren();$('#trial-stage').classList.remove('has-witness');
     text('#case-number','NO. '+String(Math.floor(Math.random()*899)+101));
-    const source=trial.source==='ai'?'Gemini generated this hearing.':trial.notice||'This hearing uses scripted testimony.';
+    const source=trial.recorded?'Saved Gemini hearing.':trial.source==='ai'?'Gemini generated this hearing.':trial.notice||'This hearing uses scripted testimony.';
     text('#evidence-summary',`${trial.topic} · ${source}`);text('#court-state-label','HEARING IN PROGRESS');
     $('#next-scene').disabled=false;$('#witness-action').disabled=false;$('#verdict-action').disabled=true;$('#replay-action').disabled=true;
     showScene(0);$('#trial-stage').scrollIntoView({behavior:'smooth',block:'center'});
@@ -138,10 +143,11 @@
     $('#trial-stage').dataset.speaker=event.role;
     $('#trial-stage').classList.toggle('has-witness',state.trial.events.slice(0,i+1).some(e=>e.role==='witness'));
     text('#speaking-badge','◉ '+roleLabel[event.role]+' · '+event.tag);
+    text('#caption-speaker',roleLabel[event.role]);
     text('.advocate-character .character-label',state.trial.mode==='human-ai'?'YOUR SIDE':'FOR THE MOTION');
     text('.opponent-character .character-label',state.trial.mode==='human-ai'?'OPPOSING COUNSEL':'AGAINST THE MOTION');
     const source=event.source||state.trial.source;
-    text('#stage-pill',event.role==='human'?'● YOUR TESTIMONY':(source==='ai'?'● GEMINI':'● GUIDED DEMO')+(event.verdict?' VERDICT':' HEARING'));
+    text('#stage-pill',event.role==='human'?'● YOUR TESTIMONY':(state.trial.recorded?'● SAVED GEMINI':source==='ai'?'● GEMINI':'● GUIDED DEMO')+(event.verdict?' VERDICT':' HEARING'));
     text('#stage-subtitle',`“${event.text}”`);
     text('#scene-progress',`${String(i+1).padStart(2,'0')} / ${String(state.trial.events.length).padStart(2,'0')} — ${event.tag.toLowerCase()}`);
     text('#court-state-label',last?'VERDICT ISSUED':'HEARING IN PROGRESS');
@@ -153,6 +159,25 @@
     renderTranscript(i);player.present(event);
     if(last)renderVerdict();else $('#verdict-panel').hidden=true;
   }
+  function openTranscript(){
+    const trial=state.trial;
+    if(!trial)return;
+    player.pause();
+    text('#reader-heading',trial.topic);
+    text('#reader-source',(trial.recorded?'Saved Gemini hearing':trial.source==='ai'?'Gemini hearing':'Guided demo')+' · '+trial.events.length+' turns');
+    const turns=$('#reader-turns');turns.replaceChildren();
+    trial.events.forEach((event,index)=>{
+      const turn=el('section','reader-turn');
+      const speaker=event.role==='advocate'?'Lawyer for the motion':event.role==='opponent'?'Opposing lawyer':event.role==='witness'?'Fictional witness':event.role==='human'?'You':'Judge';
+      turn.append(el('h3','',speaker),el('small','',event.tag),el('p','',event.verdict&&trial.verdictDirty?'The revised ruling is pending.':event.text));
+      if(index===state.index)turn.classList.add('reader-current');
+      turns.append(turn);
+    });
+    $('#transcript-reader').showModal();
+    $('#transcript-reader').scrollTop=0;
+  }
+  $('#read-transcript').addEventListener('click',openTranscript);
+  $('#reader-close').addEventListener('click',()=>$('#transcript-reader').close());
   function renderTranscript(index){
     const feed=$('#transcript-feed');feed.replaceChildren();
     state.trial.events.slice(0,index+1).forEach((e,i)=>{
@@ -191,7 +216,7 @@
   $('#replay-slider').addEventListener('input',e=>{showScene(Number(e.target.value));refreshReplay();});
   $('#replay-prev').addEventListener('click',()=>{showScene(Math.max(0,state.index-1));refreshReplay();});
   $('#replay-next').addEventListener('click',()=>{showScene(Math.min(state.trial.events.length-1,state.index+1));refreshReplay();});
-  $('#reset-case').addEventListener('click',()=>{player.pause();player.parts=[];player.finished=false;$('#play-hearing').disabled=true;text('#playback-state','Playback');state.trial=null;state.index=-1;state.juryVote=null;$('#jury-ballot').hidden=true;$('#objection-action').disabled=true;$('#dossier-action').disabled=true;$('#verdict-panel').hidden=true;$('#replay-card').hidden=true;$('#rebuttal-card').hidden=true;$('#trial-stage').dataset.speaker='none';$('#trial-stage').classList.remove('has-witness');text('#stage-pill','● COURT READY');text('#speaking-badge','◉ THE COURT AWAITS A CASE');text('#stage-subtitle','“Justice begins when we hear the other side.”');text('#scene-progress','Awaiting opening statement');text('#court-state-label','AWAITING TESTIMONY');$('#scene-rail span').style.width='0%';$('#transcript-feed').replaceChildren();text('#testimony-count','00');text('#evidence-summary','A good case has two sides. Open a trial to hear them both.');$('#next-scene').disabled=$('#witness-action').disabled=$('#verdict-action').disabled=$('#replay-action').disabled=true;text('#start-debate','Open this case ↗');scrollToCourt();});
+  $('#reset-case').addEventListener('click',()=>{player.pause();$('#read-transcript').disabled=true;text('#caption-speaker','Court captions');player.parts=[];player.finished=false;$('#play-hearing').disabled=true;text('#playback-state','Playback');state.trial=null;state.index=-1;state.juryVote=null;$('#jury-ballot').hidden=true;$('#objection-action').disabled=true;$('#dossier-action').disabled=true;$('#verdict-panel').hidden=true;$('#replay-card').hidden=true;$('#rebuttal-card').hidden=true;$('#trial-stage').dataset.speaker='none';$('#trial-stage').classList.remove('has-witness');text('#stage-pill','● COURT READY');text('#speaking-badge','◉ THE COURT AWAITS A CASE');text('#stage-subtitle','“Justice begins when we hear the other side.”');text('#scene-progress','Awaiting opening statement');text('#court-state-label','AWAITING TESTIMONY');$('#scene-rail span').style.width='0%';$('#transcript-feed').replaceChildren();text('#testimony-count','00');text('#evidence-summary','A good case has two sides. Open a trial to hear them both.');$('#next-scene').disabled=$('#witness-action').disabled=$('#verdict-action').disabled=$('#replay-action').disabled=true;text('#start-debate','Open this case ↗');scrollToCourt();});
   $('#rebuttal-text').addEventListener('focus',()=>player.pause());
   $('#submit-rebuttal').addEventListener('click',async()=>{
     const arg=safe($('#rebuttal-text').value);if(arg.length<5){toast('Give the opposing lawyer something substantial to respond to.');return;}
@@ -324,6 +349,29 @@
   $$('.manifesto h2,.manifesto-side,.principles>div,.mode-card,.feature-card,.gallery-heading,.closing-section h2').forEach(n=>{
     if(observer&&n instanceof Element){try{n.classList.add('reveal');observer.observe(n);}catch{n.classList.add('is-visible');}}
   });
-  async function boot(){await Promise.all([loadStatus(),loadGallery()]);const match=location.hash.match(/^#room=([A-Fa-f0-9]{8})$/);if(match){setMode('human-human');await enterRoom(match[1]);} }
+  async function openExample(read){
+    if(!state.trial?.recorded){
+      const trial=await getJSON('/school-start-hearing.json');
+      player.pause();
+      setMode('ai-ai');
+      $('#topic-input').value=trial.topic;
+      mountHearing(trial,'ai-ai');
+    }
+    if(read && !$('#transcript-reader').open)openTranscript();
+  }
+  $('.sample-reading').addEventListener('click',event=>{
+    if(new URLSearchParams(location.search).get('hearing')!=='school-start-times')return;
+    event.preventDefault();openExample(true).catch(()=>toast('The saved hearing could not be loaded.'));
+  });
+  async function boot(){
+    await Promise.all([loadStatus(),loadGallery()]);
+    const match=location.hash.match(/^#room=([A-Fa-f0-9]{8})$/);
+    if(match){setMode('human-human');await enterRoom(match[1]);return;}
+    if(new URLSearchParams(location.search).get('hearing')==='school-start-times'){
+      try {
+        await openExample(location.hash==='#transcript');
+      } catch {toast('The saved hearing could not be loaded. You can still open a new case.');}
+    }
+  }
   boot();
 })();

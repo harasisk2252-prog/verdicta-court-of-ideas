@@ -1,0 +1,52 @@
+{
+  "topic": "Should schools start an hour later for teenagers?",
+  "source": "ai",
+  "recorded": true,
+  "events": [
+    {
+      "role": "judge",
+      "tag": "OPENING STATEMENT",
+      "text": "The court is now in session. Today's question: Should schools start an hour later for teenagers? Both sides will be heard. Claims will be examined, not merely applauded."
+    },
+    {
+      "role": "advocate",
+      "tag": "THE CASE FOR",
+      "text": "May it please the court. Schools must start an hour later for teenagers because adolescent biology requires nine hours of sleep, and forcing earlier start times directly impairs cognitive function, academic performance, and student safety."
+    },
+    {
+      "role": "opponent",
+      "tag": "THE CASE AGAINST",
+      "text": "May it please the court, starting schools an hour later disrupts working parents' schedules and creates insurmountable childcare and transportation crises. The moving party ignores these severe logistical burdens on families and employers, which far outweigh any speculative benefit."
+    },
+    {
+      "role": "advocate",
+      "tag": "REBUTTAL",
+      "text": "Addressing opposing counsel's point regarding logistical burdens on parents: While family convenience matters, it cannot supersede student health. Shifting start times is essential because chronic sleep deprivation actively destroys adolescent cognitive function and endangers student safety."
+    },
+    {
+      "role": "opponent",
+      "tag": "CROSS-EXAMINATION",
+      "text": "Counsel argues adolescent biology requires later start times. However, prioritizing sleep science over practical realities ignores the severe childcare and transportation crises this shift imposes on working parents and employers every single morning."
+    },
+    {
+      "role": "witness",
+      "tag": "FICTIONAL WITNESS",
+      "text": "As a working mother, shifting school by an hour would force me to choose between my job and my child's morning transit, shattering our fragile daily routine."
+    },
+    {
+      "role": "judge",
+      "tag": "THE VERDICT",
+      "text": "The affirmative wins. The advocate presented a stronger case by directly addressing the core health and biological needs of teenagers, which are foundational to education. While the opponent raised valid logistical concerns, they failed to counter the evidence regarding cognitive function and student safety.",
+      "verdict": true
+    }
+  ],
+  "verdict": {
+    "winner": "for",
+    "decision": "The affirmative wins",
+    "reason": "The advocate presented a stronger case by directly addressing the core health and biological needs of teenagers, which are foundational to education. While the opponent raised valid logistical concerns, they failed to counter the evidence regarding cognitive function and student safety.",
+    "support": 82,
+    "challenge": 75,
+    "evidence": 78,
+    "caution": "This is a saved AI debate with a fictional witness. The arguments and scores have not been independently fact-checked."
+  }
+}

@@ -10,9 +10,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&display=swap" rel="stylesheet"/>
   <link rel="icon" type="image/svg+xml" href="favicon.svg"/>
-  <link rel="stylesheet" href="styles.css"/>
+  <link rel="stylesheet" href="styles.css?v=hearing-2"/>
   <script src="hearing-player.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="app.js?v=hearing-2" defer></script>
 </head>
 <body>
   <div class="grain" aria-hidden="true"></div>
@@ -63,16 +63,22 @@
             <div id="human-room-setup" class="human-room-setup" hidden><label class="input-label" for="screen-name">YOUR DISPLAY NAME</label><input id="screen-name" maxlength="35" placeholder="Your name" value="Guest thinker"/><div class="room-side"><label for="room-side">YOUR POSITION</label><select id="room-side"><option value="for">For the motion</option><option value="against">Against the motion</option></select></div><p class="tiny-help">Create a room to get a shareable invite link. A second browser or friend can join the same hearing.</p></div>
             <button id="start-debate" class="button button-primary button-wide">Open this case <span>↗</span></button>
             <p class="composer-note" id="mode-note">✦ The court will present both sides before delivering a verdict.</p>
+            <a class="sample-reading" href="?hearing=school-start-times#transcript">Read a completed hearing ↗</a>
           </aside>
           <div class="main-trial"><div class="trial-stage" id="trial-stage" data-speaker="none">
+              <div class="trial-chamber">
               <div class="stage-architecture"></div><div class="stage-gradient"></div><div class="stage-topline"><span>THE CHAMBER OF REASON</span><span id="stage-pill">● COURT READY</span></div>
               <div class="character judge-character" data-role="judge"><div class="character-halo"></div><div class="cast-portrait" aria-hidden="true"></div><div class="character-label">THE JUDGE</div></div>
               <div class="character advocate-character" data-role="advocate"><div class="character-halo"></div><div class="cast-portrait" aria-hidden="true"></div><div class="character-label">FOR THE MOTION</div></div>
               <div class="character opponent-character" data-role="opponent"><div class="character-halo"></div><div class="cast-portrait" aria-hidden="true"></div><div class="character-label">AGAINST THE MOTION</div></div>
               <div class="character witness-character" data-role="witness"><div class="character-halo"></div><div class="cast-portrait" aria-hidden="true"></div><div class="character-label">THE WITNESS</div></div>
               <div class="speaking-badge" id="speaking-badge"><span>◉</span> THE COURT AWAITS A CASE</div>
+              </div>
+              <div class="caption-panel">
+                <div class="caption-head"><span id="caption-speaker">Court captions</span><button id="read-transcript" type="button" disabled>Read transcript ↗</button></div>
+                <div class="stage-subtitle" id="stage-subtitle">“Justice begins when we hear the other side.”</div>
+              </div>
             </div>
-            <div class="stage-subtitle" id="stage-subtitle">“Justice begins when we hear the other side.”</div>
             <div class="trial-controls"><div class="case-position"><span class="control-caption" id="playback-state" aria-live="polite">PLAYBACK</span><div id="scene-progress">Awaiting opening statement</div></div><div class="controls-buttons"><button type="button" class="icon-button icon-button-strong" id="play-hearing" disabled>▶ Play hearing</button><button type="button" class="icon-button" id="voice-toggle" title="Toggle spoken dialogue" aria-label="Toggle spoken dialogue" aria-pressed="false">♬ <span id="voice-label">Voice off</span></button><button type="button" class="icon-button" id="next-scene" disabled>Next testimony <span>→</span></button></div></div>
             <div class="progress-rail" id="scene-rail" aria-label="Hearing progress"><span></span></div>
             <div class="trial-actions"><button type="button" class="text-action" id="witness-action" disabled>✦ Summon witness</button><button type="button" class="text-action" id="verdict-action" disabled>⚖ Deliver verdict</button><button type="button" class="text-action" id="replay-action" disabled>↺ Replay hearing</button><button type="button" class="text-action" id="objection-action" disabled>⚡ Objection!</button><button type="button" class="text-action" id="dossier-action" disabled>⇩ Save case file</button></div>
@@ -90,6 +96,10 @@
     <section class="closing-section"><div class="closing-sun" aria-hidden="true">✺</div><div class="eyebrow">THE FUTURE BELONGS TO THE CURIOUS</div><h2>What if changing your mind<br/><em>was the whole point?</em></h2><p>Bring a question. Leave with a perspective you didn't have before.</p><a class="button button-primary" href="#court">Let the hearing begin <span>↗</span></a></section>
   </main>
   <footer><div class="footer-brand">⚖ <strong>VERDICTA</strong><span>THE COURT OF IDEAS</span></div><div class="footer-note">MADE FOR THINKERS, QUESTIONERS & THE COURAGEOUSLY CURIOUS.</div><a href="#top">BACK TO TOP ↑</a><div class="footer-copyright">© 2026 VERDICTA — PROTOTYPE</div></footer>
+  <dialog id="transcript-reader" aria-labelledby="reader-heading">
+    <header><div><span class="eyebrow copper">Case transcript</span><h2 id="reader-heading"></h2></div><button type="button" id="reader-close" aria-label="Close transcript">×</button></header>
+    <p id="reader-source"></p><div id="reader-turns"></div>
+  </dialog>
   <div class="dialog-backdrop" id="room-dialog" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="room-title"><button class="dialog-close" id="room-close" aria-label="Close">×</button><span class="eyebrow copper">HUMAN VS HUMAN</span><h2 id="room-title">A friendly<br/><em>courtroom duel.</em></h2><p id="room-description">Create a private debate room and invite a friend to defend the other side.</p><div id="room-create-area"><button class="button button-primary button-wide" id="create-room">Create a private room ↗</button><label class="input-label" for="room-code-input">OR JOIN AN EXISTING ROOM</label><div class="join-group"><input id="room-code-input" maxlength="8" placeholder="8-character code"/><button id="join-room" class="button button-outline-dark">Join ↗</button></div></div><div id="room-live-area" hidden><div class="room-code-box"><span>SHARE THIS ROOM LINK</span><div class="room-link-row"><input id="room-link" readonly/><button id="copy-room" type="button">Copy</button></div></div><div class="room-feed" id="room-feed"></div><label class="input-label" for="room-message">YOUR ARGUMENT</label><textarea id="room-message" rows="3" maxlength="1200" placeholder="Make your case..."></textarea><div class="room-bottom"><select id="room-message-side"><option value="for">For</option><option value="against">Against</option></select><button class="button button-primary" id="send-room" type="button">Submit argument ↗</button></div><button id="room-verdict-button" class="button button-outline-dark button-wide" type="button">Ask the judge for a verdict ⚖</button><div id="room-verdict-output" aria-live="polite"></div></div></div></div>
   <div class="dialog-backdrop" id="analysis-dialog" hidden><div class="dialog analysis-dialog" role="dialog" aria-modal="true" aria-labelledby="analysis-title"><button class="dialog-close" id="analysis-close" aria-label="Close">×</button><span class="eyebrow copper">THE REASONING LENS</span><h2 id="analysis-title">Let's examine<br/><em>your argument.</em></h2><p>Potential patterns, not a final judgment. AI feedback can be mistaken.</p><label class="input-label" for="analysis-text">YOUR STATEMENT</label><textarea id="analysis-text" rows="4" maxlength="1200" placeholder="Everyone does it, so it must be right..."></textarea><button id="run-analysis" class="button button-primary button-wide">Analyze my argument ✳</button><div id="analysis-results"></div></div></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

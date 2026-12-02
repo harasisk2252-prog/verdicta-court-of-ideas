@@ -40,3 +40,20 @@
 .controls-buttons{flex-wrap:wrap;justify-content:flex-end}.trial-controls{flex-wrap:wrap}
 .trial-stage[data-speaker="advocate"] .advocate-character,.trial-stage[data-speaker="opponent"] .opponent-character,.trial-stage[data-speaker="human"] .advocate-character{transform:translateY(-6%) scale(1.12)}
 @media(max-width:600px){.trial-stage{min-height:300px}.judge-character{top:27%}.controls-buttons{justify-content:flex-start}.controls-buttons .icon-button{min-height:40px}.character-label{font-size:7px;padding:3px 1px}}
+
+.trial-stage{min-height:0}
+.trial-chamber{position:relative;isolation:isolate;overflow:hidden;height:clamp(280px,36vw,400px)}
+.caption-panel{background:#201913;color:#fff0db;padding:12px clamp(14px,2vw,24px) 16px;border-top:1px solid #a67e52}
+.caption-head{display:flex;justify-content:space-between;align-items:center;gap:10px;color:#f0c793;font-weight:700;font-size:11px;letter-spacing:.09em;text-transform:uppercase}
+.caption-head button{border:1px solid #9e7952;border-radius:2px;background:#3c2c20;color:#fff0db;font-size:12px;padding:6px 10px;letter-spacing:normal}
+.caption-panel .stage-subtitle{display:block;padding:10px 0 0;text-align:left;min-height:3.5em;max-height:10em;font:400 clamp(16px,1.4vw,21px)/1.45 var(--serif);color:#fff5e6;background:none;border:0;backdrop-filter:none}
+#transcript-reader{width:min(640px,94vw);max-height:85dvh;margin:auto;padding:clamp(18px,4vw,36px);border:1px solid #906e46;background:#faf1e1;color:#2c211b;overflow-y:auto}
+#transcript-reader::backdrop{background:#17110ed9}
+#transcript-reader header{display:flex;gap:18px;justify-content:space-between;align-items:flex-start}
+#transcript-reader h2{font:400 clamp(25px,4vw,36px)/1.1 var(--serif);margin:8px 0}
+#reader-close{background:none;border:1px solid #ab9070;min-width:38px;height:38px;color:#3b291b;font-size:23px}
+#reader-source,.reader-turn small{color:#725635;font-size:12px}
+.reader-turn{border-top:1px solid #d2bd9e;padding:14px 0}
+.reader-turn h3{font:600 18px/1.35 var(--serif);margin:0 0 2px}
+.reader-turn p{font-size:16px;line-height:1.6;margin:6px 0 0}
+.sample-reading{display:inline-block;margin-top:10px;color:#f1c899;text-decoration:underline;text-underline-offset:3px;font-size:13px}
