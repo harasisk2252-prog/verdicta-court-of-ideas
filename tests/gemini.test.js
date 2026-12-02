@@ -15,6 +15,25 @@ const debate = async () => {
 };
 const answer = content => Response.json({ candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify(content) }] } }] });
 
+test('the server reads Netlify settings supplied after module initialization', async () => {
+  const original=globalThis.Netlify;
+  const key=process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    const values={GEMINI_API_KEY:'request-only',GEMINI_MODEL:'gemini-request-model'};
+    globalThis.Netlify={env:{get:name=>values[name]}};
+    const response=await handler(new Request('https://verdicta.test/api/status'));
+    const status=await response.json();
+    assert.equal(status.liveAI,true);
+    assert.equal(status.model,'gemini-request-model');
+    assert.doesNotMatch(JSON.stringify(status),/request-only/);
+  } finally {
+    process.env.GEMINI_API_KEY=key;
+    if(original===undefined)delete globalThis.Netlify;
+    else globalThis.Netlify=original;
+  }
+});
+
 test('lawyers answer the other opening and the judge rules on the complete exchange', async t => {
   const urls=[];
   const records=[];

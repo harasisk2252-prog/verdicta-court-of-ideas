@@ -16,12 +16,11 @@ if (localServer && fs.existsSync(envPath)) for (const line of fs.readFileSync(en
   if (match && !process.env[match[1]]) process.env[match[1]] = match[2].replace(/^['"]|['"]$/g, '');
 }
 const PORT = Number(process.env.PORT) || 3000;
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY?.trim();
-const modelSetting = process.env.GEMINI_MODEL?.trim().replace(/^models\//, '');
-const GEMINI_MODEL = modelSetting || 'gemini-3.5-flash-lite';
-const validModel = /^gemini-[\w.-]{1,70}$/.test(GEMINI_MODEL);
-// The SDK pairs a Netlify-provided key with GOOGLE_GEMINI_BASE_URL at runtime.
-const geminiClient = GEMINI_API_KEY && new GoogleGenAI({ apiKey: GEMINI_API_KEY, vertexai: false });
+// Resolve provider variables inside the request, after the functions runtime initializes.
+const environment = name => globalThis.Netlify?.env?.get(name)?.trim() || process.env[name]?.trim();
+const providerKey = () => environment('GEMINI_API_KEY') || environment('GOOGLE_API_KEY');
+const modelName = () => (environment('GEMINI_MODEL') || 'gemini-3.5-flash-lite').replace(/^models\//, '');
+const isModelID = value => /^gemini-[\w.-]{1,70}$/.test(value);
 const galleryFile = path.join(dataDir, 'gallery.json');
 const roomsFile = path.join(dataDir, 'rooms.json');
 
@@ -86,12 +85,15 @@ const demoRounds = (topic, mode='ai-ai', userArgument='') => {
 };
 const extractJSON = raw => {const t = raw.trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,''); const a=t.indexOf('{'), b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('Invalid AI response');return JSON.parse(t.slice(a,b+1));};
 const gemini = async (instruction, text, deadline = Date.now() + 19000) => {
-  if (!validModel) throw new Error('The configured model ID is invalid');
+  const model=modelName();
+  if (!isModelID(model)) throw new Error('The configured model ID is invalid');
+  const baseUrl=environment('GOOGLE_GEMINI_BASE_URL');
+  const geminiClient=new GoogleGenAI({apiKey:providerKey(),vertexai:false,httpOptions:baseUrl?{baseUrl}:undefined});
   const timeout = Math.min(19000, deadline - Date.now());
   if (timeout <= 0) throw new Error('The AI request timed out');
   try {
     const result = await geminiClient.models.generateContent({
-      model: GEMINI_MODEL,
+      model,
       contents: text,
       config: {
         systemInstruction: instruction,
@@ -172,20 +174,23 @@ const makeLiveHumanDebate = async (topic, userArgument) => {
 
 export const api = async (req,res,url) => {
   const pathname=url.pathname;
-  if (pathname==='/api/status'&&req.method==='GET') return send(res,200,{liveAI:!!geminiClient,sharedStorage:localServer,model:geminiClient && validModel ? GEMINI_MODEL : null,version:'1.2'});
+  if (pathname==='/api/status'&&req.method==='GET') {
+    const liveAI=Boolean(providerKey()), model=modelName();
+    return send(res,200,{liveAI,sharedStorage:localServer,model:liveAI&&isModelID(model)?model:null,version:'1.3'});
+  }
   if (!localServer && (pathname.startsWith('/api/rooms') || (pathname==='/api/gallery' && req.method!=='GET'))) return send(res,503,{error:'Shared rooms and gallery publishing are unavailable in this demo. A hosted database must be configured first.'});
   if (pathname==='/api/debate'&&req.method==='POST'){
     const b=await body(req), topic=safeTopic(b.topic);
     if(topic.length<8) return send(res,400,{error:'Enter a topic of at least 8 characters.'});
     const mode=['ai-ai','human-ai','human-human'].includes(b.mode)?b.mode:'ai-ai';
-    return send(res,200, GEMINI_API_KEY ? (mode==='human-ai' ? await makeLiveHumanDebate(topic,b.argument) : await makeLiveDebate(topic,mode,b.argument)) : demoRounds(topic,mode,b.argument));
+    return send(res,200, providerKey() ? (mode==='human-ai' ? await makeLiveHumanDebate(topic,b.argument) : await makeLiveDebate(topic,mode,b.argument)) : demoRounds(topic,mode,b.argument));
   }
   if(pathname==='/api/rebuttal'&&req.method==='POST'){
     const b=await body(req), topic=safeTopic(b.topic), argument=safeText(b.argument);
     if(topic.length<8||argument.length<4)return send(res,400,{error:'Enter a topic and a substantive argument.'});
     let response=`Your response raises an interesting point: “${argument.slice(0,115)}${argument.length>115?'…':''}” But how would you test that claim, and what would change your mind? A persuasive argument needs specific, verifiable evidence and consideration of exceptions.`;
     let source='demo';
-    if(GEMINI_API_KEY)try{const a=await gemini('You are an opposing courtroom advocate. Critically but respectfully counter the user argument; use clear reasoning, no invented facts or citations. Respond JSON {"response":"..."}, max 90 words.',JSON.stringify({topic,argument}));response=testimony(a.response);source='ai';}catch{}
+    if(providerKey())try{const a=await gemini('You are an opposing courtroom advocate. Critically but respectfully counter the user argument; use clear reasoning, no invented facts or citations. Respond JSON {"response":"..."}, max 90 words.',JSON.stringify({topic,argument}));response=testimony(a.response);source='ai';}catch{}
     return send(res,200,{response,source});
   }
   if(pathname==='/api/verdict'&&req.method==='POST'){
@@ -193,7 +198,7 @@ export const api = async (req,res,url) => {
     if(topic.length<8)return send(res,400,{error:'Enter a valid topic.'});
     let verdict={decision:'Conditional / inconclusive',reason:'Both sides raise considerations worth testing. The most careful next step is to gather independently verified evidence, define clear standards and acknowledge unresolved uncertainties.',support:70,challenge:70,evidence:40,caution:'Demo reasoning; facts were not independently checked.'};
     let source='demo';
-    if(GEMINI_API_KEY)try{
+    if(providerKey())try{
       verdict=ruling(await gemini(judgingInstructions+' Use for for the human speaker and against for the opposing lawyer, regardless of their stance.',JSON.stringify({topic,events})),true);
       source='ai';
     }catch{}
@@ -203,7 +208,7 @@ export const api = async (req,res,url) => {
     const b=await body(req), input=safeText(b.text);
     if(!input) return send(res,400,{error:'Enter an argument to analyze.'});
     const simple=detectFallacy(input);
-    if(GEMINI_API_KEY){try {const ai=await gemini('You are a careful reasoning coach. Provide possible fallacies, not definitive accusations, avoid fictitious facts. Output JSON {"flags":[{"name":"...","reason":"...","tip":"..."}],"evidenceHint":"...","note":"AI feedback is fallible; verify claims."}. Max 2 flags and 45 words each.',input);return send(res,200,{flags:Array.isArray(ai.flags)?ai.flags.slice(0,2).map(f=>({name:clamp(f.name,80),reason:clamp(f.reason,300),tip:clamp(f.tip,300)})):simple.flags,evidenceHint:clamp(ai.evidenceHint,220)||simple.evidenceHint,note:'AI feedback is fallible; verify claims.'});}catch{}}
+    if(providerKey()){try {const ai=await gemini('You are a careful reasoning coach. Provide possible fallacies, not definitive accusations, avoid fictitious facts. Output JSON {"flags":[{"name":"...","reason":"...","tip":"..."}],"evidenceHint":"...","note":"AI feedback is fallible; verify claims."}. Max 2 flags and 45 words each.',input);return send(res,200,{flags:Array.isArray(ai.flags)?ai.flags.slice(0,2).map(f=>({name:clamp(f.name,80),reason:clamp(f.reason,300),tip:clamp(f.tip,300)})):simple.flags,evidenceHint:clamp(ai.evidenceHint,220)||simple.evidenceHint,note:'AI feedback is fallible; verify claims.'});}catch{}}
     return send(res,200,simple);
   }
   if(pathname==='/api/gallery'&&req.method==='GET') return send(res,200,{items:gallery.slice(0,50)});
@@ -235,7 +240,7 @@ export const api = async (req,res,url) => {
       if(room.messages.length<2 || new Set(room.messages.map(m=>m.side)).size<2)return send(res,400,{error:'Both sides must submit at least one argument.'});
       const all=room.messages.slice(-12);
       let verdict={decision:'No definitive winner',reason:'Both sides presented arguments. An impartial outcome requires checking the actual evidence, not merely counting statements. Consider further fact-checking and counterexamples.',source:'demo'};
-      if(GEMINI_API_KEY) try{const a=await gemini('You are an impartial debate moderator. Assess arguments respectfully, do not invent sources or declare factual certainty without evidence. Respond JSON {"decision":"...","reason":"..."}. Max 90 words.',JSON.stringify({topic:room.topic,arguments:all.map(m=>({side:m.side,text:m.text}))}));verdict={decision:clamp(a.decision,100),reason:clamp(a.reason,1100),source:'ai'};}catch{}
+      if(providerKey()) try{const a=await gemini('You are an impartial debate moderator. Assess arguments respectfully, do not invent sources or declare factual certainty without evidence. Respond JSON {"decision":"...","reason":"..."}. Max 90 words.',JSON.stringify({topic:room.topic,arguments:all.map(m=>({side:m.side,text:m.text}))}));verdict={decision:clamp(a.decision,100),reason:clamp(a.reason,1100),source:'ai'};}catch{}
       room.verdict=verdict;saveJSON(roomsFile,rooms);return send(res,200,{verdict});
     }
   }
@@ -255,4 +260,4 @@ const server = http.createServer(async(req,res)=>{
     fs.createReadStream(file).pipe(res);
   } catch(err){console.error('[verdicta]',err.message);if(!res.headersSent)send(res,err.message==='Request too large'?413:500,{error:err.message==='Request too large'?'Request too large':'Something went wrong. Please try again.'});else res.end();}
 });
-if (localServer) server.listen(PORT,'0.0.0.0',()=>console.log(`Verdicta listening at http://localhost:${PORT} | ${GEMINI_API_KEY?'Gemini enabled':'Guided demo mode'}`));
+if (localServer) server.listen(PORT,'0.0.0.0',()=>console.log(`Verdicta listening at http://localhost:${PORT} | ${providerKey()?'Gemini enabled':'Guided demo mode'}`));
