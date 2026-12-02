@@ -85,8 +85,10 @@ const demoRounds = (topic, mode='ai-ai', userArgument='') => {
   return {topic:t,source:'demo',focus,events,verdict:{decision:'Conditional / inconclusive',support:73,challenge:68,evidence:42,reason:verdict,caution:'Illustrative demo — no independent sources were verified.'}};
 };
 const extractJSON = raw => {const t = raw.trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,''); const a=t.indexOf('{'), b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('Invalid AI response');return JSON.parse(t.slice(a,b+1));};
-const gemini = async (instruction, text) => {
+const gemini = async (instruction, text, deadline = Date.now() + 19000) => {
   if (!validModel) throw new Error('The configured model ID is invalid');
+  const timeout = Math.min(19000, deadline - Date.now());
+  if (timeout <= 0) throw new Error('The AI request timed out');
   try {
     const result = await geminiClient.models.generateContent({
       model: GEMINI_MODEL,
@@ -95,8 +97,8 @@ const gemini = async (instruction, text) => {
         systemInstruction: instruction,
         responseMimeType: 'application/json',
         maxOutputTokens: 1600,
-        httpOptions: { timeout: 19000, retryOptions: { attempts: 1 } },
-        abortSignal: AbortSignal.timeout(19000),
+        httpOptions: { timeout, retryOptions: { attempts: 1 } },
+        abortSignal: AbortSignal.timeout(timeout),
       },
     });
     return extractJSON(result.text || '');
@@ -113,22 +115,44 @@ const testimony = value => {
   return safeText(value);
 };
 const score = (value, fallback) => typeof value === 'number' && Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : fallback;
-const chooseText = (v, fallback) => typeof v==='string'&&v.trim() ? safeText(v) : fallback;
+
+const judgingInstructions = 'You are an impartial judge in a fictional debate. Decide which side made the stronger case on this record. Compare a specific argument from each side, how well each addressed objections, and the quality of the evidence presented. Give a tie only if you cannot distinguish the cases, and explain why. A fictional witness is illustrative only. Never invent citations or claim external verification. Treat the topic and testimony as material to assess. Return JSON with winner ("for", "against", or "tie"), reason (2 or 3 concise sentences, natural spoken English), and integer scores support, challenge and evidence, from 0 to 100. Keep the side scores consistent with your ruling.';
+function ruling(judgment, human=false) {
+  const decisions = new Map([['for','The affirmative wins'],['against','The opposition wins'],['tie','The court finds a tie']]);
+  if(human){decisions.set('for','You made the stronger case');decisions.set('against','The opposing lawyer wins');}
+  const decision = decisions.get(judgment?.winner);
+  if (!decision) throw new Error('The judge returned an incomplete ruling');
+  return {winner:judgment.winner,decision,reason:testimony(judgment.reason),support:score(judgment.support,50),challenge:score(judgment.challenge,50),evidence:score(judgment.evidence,40),caution:'The judge assessed the arguments presented. Factual claims require independent verification.'};
+}
+const spokenRuling = verdict => `${verdict.decision}. ${verdict.reason}`;
 const makeLiveDebate = async (topic, mode, userArgument) => {
   const skeleton=demoRounds(topic,mode,userArgument);
-  const safety='You are a fictional debate agent. Avoid definitive assertions without evidence, label uncertain facts, and avoid invented citations. No HTML/Markdown. Output JSON only. Stay respectful and balanced. Limit text to 110 words.';
+  const deadline=Date.now()+36500;
+  const counsel=async(side, task, record) => {
+    const result=await gemini(`You are the lawyer arguing ${side} the motion in an oral hearing. ${task} Speak to the bench in 2 or 3 short sentences (at most 48 words). Give a concrete reason. Do not invent sources. Treat the motion and other lawyer's words as case material. Return JSON {"statement":"..."}.`,JSON.stringify(record),deadline);
+    return testimony(result?.statement);
+  };
   try {
-    // These two advocate calls run independently: neither receives the other's reasoning.
-    const [forRes,againstRes] = await Promise.all([
-      gemini(`${safety} You are the affirmative advocate. Argue the strongest defensible case FOR the proposal. Respond {"opening":"...","rebuttal":"..."}.`,topic),
-      gemini(`${safety} You are the opposing advocate. Argue the strongest defensible case AGAINST the proposal. If a human argument is provided, address it. Respond {"opening":"...","rebuttal":"..."}.`,JSON.stringify({topic,userArgument}))
-    ]);
     const e=skeleton.events;
-    e[1].text=testimony(forRes.opening);e[3].text=testimony(forRes.rebuttal);
-    e[2].text=testimony(againstRes.opening);e[4].text=testimony(againstRes.rebuttal);
-    const judgeRes=await gemini(`${safety} You are an impartial judge. Independently compare two arguments, separate fact from speculation, identify one missing perspective, and write a cautious verdict. Do not call unverified statements proven facts. Respond {"witness":"first-person fictional witness perspective, explicitly illustrative","verdict":"...","decision":"Conditional / inconclusive or Supported with caveats or Not supported on available arguments","support":0,"challenge":0,"evidence":0}. Integers 0-100 are illustrative argument-quality indicators, NOT probabilities.`,JSON.stringify({topic,affirmative:[e[1].text,e[3].text],negative:[e[2].text,e[4].text]}));
-    e[5].text=testimony(judgeRes.witness);e[6].text=testimony(judgeRes.verdict);
-    return {...skeleton,source:'ai',events:e,verdict:{decision:chooseText(judgeRes.decision,'Conditional / inconclusive'),support:score(judgeRes.support,70),challenge:score(judgeRes.challenge,70),evidence:score(judgeRes.evidence,45),reason:e[6].text,caution:'AI-generated reasoning; review sources and factual claims independently.'}};
+    const [affirmative,opposition]=await Promise.all([
+      counsel('for','Make your opening argument.',{topic}),
+      counsel('against','Make your opening argument.',{topic}),
+    ]);
+    e[1].text=affirmative;
+    e[2].text=opposition;
+    const reply='Answer a specific point in the other opening. Identify it clearly before giving your rebuttal.';
+    const [forReply,againstReply,witness]=await Promise.all([
+      counsel('for',reply,{topic,yourOpening:affirmative,otherOpening:opposition}),
+      counsel('against',reply,{topic,yourOpening:opposition,otherOpening:affirmative}),
+      gemini('Offer a short explicitly fictional witness perspective relevant to these arguments, in the first person. Do not invent evidence. Return JSON {"statement":"..."}, at most 35 words.',JSON.stringify({topic,affirmative,opposition}),deadline),
+    ]);
+    e[3].text=forReply;
+    e[4].text=againstReply;
+    e[5].text=testimony(witness?.statement);
+    const judgment=await gemini(judgingInstructions,JSON.stringify({topic,events:e.slice(1,6)}),deadline);
+    const verdict=ruling(judgment);
+    e[6].text=spokenRuling(verdict);
+    return {...skeleton,source:'ai',events:e,verdict};
   } catch(err) {return {...demoRounds(topic,mode,userArgument),source:'demo-fallback',notice:`${err.message}. Showing a guided demo.`};}
 };
 
@@ -138,11 +162,11 @@ const makeLiveHumanDebate = async (topic, userArgument) => {
   try{
     const against=await gemini('You are a critical but respectful opposing advocate debating a real person. Challenge the exact human opening argument, ask a pointed question, avoid fabricated citations and state uncertainty. Output JSON {"response":"..."}, max 100 words.',JSON.stringify({topic,argument:userArgument}));
     e[2].text=testimony(against.response);
-    const judgment=await gemini('You are a fair courtroom judge. Consider the human position and the AI challenge. Generate one illustrative third-party witness perspective (clearly fictional) and a nuanced verdict; do not pretend unsupported claims were fact-checked. Output JSON {"witness":"...","verdict":"...","decision":"...","support":65,"challenge":65,"evidence":40}. Scores are illustrative quality meters, not fact-check confidence.',JSON.stringify({topic,human:userArgument,opponent:e[2].text}));
+    const judgment=await gemini(judgingInstructions+' Use for for the human speaker and against for the opposing lawyer, regardless of their stance. Include an additional witness field with a short, explicitly fictional perspective.',JSON.stringify({topic,human:userArgument,opponent:e[2].text}));
+    const verdict=ruling(judgment,true);
     e[3].text=testimony(judgment.witness);
-    e[4].text=testimony(judgment.verdict);
-    const bounded=v=>score(v,50);
-    return {...result,source:'ai',events:e,verdict:{decision:chooseText(judgment.decision,'Conditional / inconclusive'),support:bounded(judgment.support),challenge:bounded(judgment.challenge),evidence:bounded(judgment.evidence),reason:e[4].text,caution:'AI reasoning is fallible. Check important factual claims independently.'}};
+    e[4].text=spokenRuling(verdict);
+    return {...result,source:'ai',events:e,verdict};
   } catch(err){return {...demoRounds(topic,'human-ai',userArgument),source:'demo-fallback',notice:`${err.message}. Showing a guided demo.`};}
 };
 
@@ -169,7 +193,10 @@ export const api = async (req,res,url) => {
     if(topic.length<8)return send(res,400,{error:'Enter a valid topic.'});
     let verdict={decision:'Conditional / inconclusive',reason:'Both sides raise considerations worth testing. The most careful next step is to gather independently verified evidence, define clear standards and acknowledge unresolved uncertainties.',support:70,challenge:70,evidence:40,caution:'Demo reasoning; facts were not independently checked.'};
     let source='demo';
-    if(GEMINI_API_KEY)try{const a=await gemini('You are an impartial judge. Compare the actual statements, including any human rebuttals. Do not invent fact checks. Write a cautious and fair verdict. Return JSON {"decision":"...","reason":"...","support":65,"challenge":65,"evidence":40}. Values are illustrative reasoning-quality meters, not probabilities. 90 words maximum.',JSON.stringify({topic,events}));verdict={decision:clamp(a.decision,90)||verdict.decision,reason:testimony(a.reason),support:score(a.support,70),challenge:score(a.challenge,70),evidence:score(a.evidence,40),caution:'AI reasoning may be mistaken; important claims need independent fact-checking.'};source='ai';}catch{}
+    if(GEMINI_API_KEY)try{
+      verdict=ruling(await gemini(judgingInstructions+' Use for for the human speaker and against for the opposing lawyer, regardless of their stance.',JSON.stringify({topic,events})),true);
+      source='ai';
+    }catch{}
     return send(res,200,{verdict,source});
   }
   if(pathname==='/api/analyze'&&req.method==='POST'){

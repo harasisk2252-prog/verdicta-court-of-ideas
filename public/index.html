@@ -11,6 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&display=swap" rel="stylesheet"/>
   <link rel="icon" type="image/svg+xml" href="favicon.svg"/>
   <link rel="stylesheet" href="styles.css"/>
+  <script src="hearing-player.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -65,14 +66,14 @@
           </aside>
           <div class="main-trial"><div class="trial-stage" id="trial-stage" data-speaker="none">
               <div class="stage-architecture"></div><div class="stage-gradient"></div><div class="stage-topline"><span>THE CHAMBER OF REASON</span><span id="stage-pill">● COURT READY</span></div>
-              <div class="character judge-character" data-role="judge"><div class="character-halo"></div><div class="character-head">⚖</div><div class="character-body"></div><div class="character-label">THE JUDGE</div></div>
-              <div class="character advocate-character" data-role="advocate"><div class="character-halo"></div><div class="character-head">+</div><div class="character-body"></div><div class="character-label">THE ADVOCATE</div></div>
-              <div class="character opponent-character" data-role="opponent"><div class="character-halo"></div><div class="character-head">−</div><div class="character-body"></div><div class="character-label">THE OPPONENT</div></div>
-              <div class="character witness-character" data-role="witness"><div class="character-halo"></div><div class="character-head">✧</div><div class="character-body"></div><div class="character-label">THE WITNESS</div></div>
+              <div class="character judge-character" data-role="judge"><div class="character-halo"></div><div class="cast-portrait" aria-hidden="true"></div><div class="character-label">THE JUDGE</div></div>
+              <div class="character advocate-character" data-role="advocate"><div class="character-halo"></div><div class="cast-portrait" aria-hidden="true"></div><div class="character-label">FOR THE MOTION</div></div>
+              <div class="character opponent-character" data-role="opponent"><div class="character-halo"></div><div class="cast-portrait" aria-hidden="true"></div><div class="character-label">AGAINST THE MOTION</div></div>
+              <div class="character witness-character" data-role="witness"><div class="character-halo"></div><div class="cast-portrait" aria-hidden="true"></div><div class="character-label">THE WITNESS</div></div>
               <div class="speaking-badge" id="speaking-badge"><span>◉</span> THE COURT AWAITS A CASE</div>
-              <div class="stage-subtitle" id="stage-subtitle">“Justice begins when we hear the other side.”</div>
             </div>
-            <div class="trial-controls"><div class="case-position"><span class="control-caption">IN SESSION</span><div id="scene-progress">Awaiting opening statement</div></div><div class="controls-buttons"><button type="button" class="icon-button" id="voice-toggle" title="Toggle spoken dialogue" aria-label="Toggle spoken dialogue" aria-pressed="false">♬ <span id="voice-label">Voice off</span></button><button type="button" class="icon-button icon-button-strong" id="next-scene" disabled>Next testimony <span>→</span></button></div></div>
+            <div class="stage-subtitle" id="stage-subtitle">“Justice begins when we hear the other side.”</div>
+            <div class="trial-controls"><div class="case-position"><span class="control-caption" id="playback-state" aria-live="polite">PLAYBACK</span><div id="scene-progress">Awaiting opening statement</div></div><div class="controls-buttons"><button type="button" class="icon-button icon-button-strong" id="play-hearing" disabled>▶ Play hearing</button><button type="button" class="icon-button" id="voice-toggle" title="Toggle spoken dialogue" aria-label="Toggle spoken dialogue" aria-pressed="false">♬ <span id="voice-label">Voice off</span></button><button type="button" class="icon-button" id="next-scene" disabled>Next testimony <span>→</span></button></div></div>
             <div class="progress-rail" id="scene-rail" aria-label="Hearing progress"><span></span></div>
             <div class="trial-actions"><button type="button" class="text-action" id="witness-action" disabled>✦ Summon witness</button><button type="button" class="text-action" id="verdict-action" disabled>⚖ Deliver verdict</button><button type="button" class="text-action" id="replay-action" disabled>↺ Replay hearing</button><button type="button" class="text-action" id="objection-action" disabled>⚡ Objection!</button><button type="button" class="text-action" id="dossier-action" disabled>⇩ Save case file</button></div>
             <div class="rebuttal-card" id="rebuttal-card" hidden><label class="input-label" for="rebuttal-text">YOUR RESPONSE TO THE OPPOSING LAWYER</label><textarea id="rebuttal-text" rows="3" maxlength="1200" placeholder="Challenge their reasoning or add new evidence..."></textarea><button type="button" id="submit-rebuttal" class="button button-primary">Present rebuttal ↗</button></div><div class="replay-card" id="replay-card" hidden><div class="replay-top"><strong>THE CASE, REVISITED</strong><span id="replay-time">01 / 07</span></div><input type="range" id="replay-slider" min="0" max="6" step="1" value="0" aria-label="Choose testimony to replay"/><div class="replay-buttons"><button id="replay-prev" type="button">← Earlier</button><button id="replay-next" type="button">Later →</button></div></div>

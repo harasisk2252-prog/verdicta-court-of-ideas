@@ -27,3 +27,16 @@
 @media(prefers-reduced-motion:reduce){.trial-stage.objection-flash:after{animation:none;opacity:1}}
 
 .deployment-note{max-width:620px;margin:18px auto;color:#e5c9a5;font-size:12px;line-height:1.6}.button:disabled{opacity:.55;cursor:not-allowed}
+
+/* Keep the speakers visible even during a long closing argument. */
+.cast-portrait{width:100%;aspect-ratio:1261/1247;background:url('courtroom-cast.webp') no-repeat;background-size:200% 200%}
+.advocate-character,.opponent-character{width:26%;max-width:180px;bottom:4%;transform:scale(.94);transform-origin:center bottom}
+.advocate-character{left:4%}.opponent-character{right:4%}
+.opponent-character .cast-portrait{background-position:100% 0}
+.judge-character{width:22%;max-width:138px;top:29%}.judge-character .cast-portrait{background-position:0 100%}
+.witness-character{width:21%;max-width:132px;bottom:3%}.witness-character .cast-portrait{background-position:100% 100%}
+.character-label{width:100%;text-align:center;background:linear-gradient(#423026,#201710);border-block:1px solid #986c3c;line-height:1.4}
+.stage-subtitle{position:static;margin:0;width:100%;max-height:10em;min-height:4.8em;display:grid;align-items:center;background:#231d19;padding:12px 18px;scrollbar-width:thin}
+.controls-buttons{flex-wrap:wrap;justify-content:flex-end}.trial-controls{flex-wrap:wrap}
+.trial-stage[data-speaker="advocate"] .advocate-character,.trial-stage[data-speaker="opponent"] .opponent-character,.trial-stage[data-speaker="human"] .advocate-character{transform:translateY(-6%) scale(1.12)}
+@media(max-width:600px){.trial-stage{min-height:300px}.judge-character{top:27%}.controls-buttons{justify-content:flex-start}.controls-buttons .icon-button{min-height:40px}.character-label{font-size:7px;padding:3px 1px}}

@@ -34,9 +34,10 @@ The key is used **on the server only**, never sent to frontend JavaScript. Pleas
 
 ### Agent design
 
-- **Affirmative advocate:** independently generates the strongest reasonable case for the motion.
-- **Opposing advocate:** separately generates the strongest case against it. Its initial generation is not fed the affirmative agent's private output.
-- **Judge:** receives both sets of public arguments to produce a cautious verdict, indicative argument-quality meters, and a fictional witness perspective.
+- Each lawyer drafts an independent opening, then receives the opposing opening and answers it in a rebuttal.
+- The judge receives both openings, both rebuttals and the fictional witness statement. The spoken ruling names the stronger side and explains the decision. A closely matched hearing can end in a tie.
+- Choose **AI vs AI**, open a case, then select **Play hearing** to hear the cast in order. Pause, mute, and replay controls work during the hearing. Spoken dialogue uses voices installed in the browser or operating system. Captions continue if speech is unavailable.
+- A full live AI-vs-AI hearing requests six short Gemini responses. Playback and replay reuse the generated hearing.
 - **Human vs AI:** uses the human's actual opening argument, generates an AI opposition, and allows further written rebuttals.
 - **Human vs Human:** saves both participants' submissions to a shared room and offers AI moderation when configured.
 
