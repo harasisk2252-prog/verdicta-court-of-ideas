@@ -189,6 +189,12 @@ async function voiceDebate(input,res){
     if(finish){
       const prompt=judgingInstructions.replace('natural spoken English','natural speech')+' Use for for the human, against for the AI regardless of stance. Consider answers to evidence questions.'+languageRule;
       const verdict=ruling(await gemini(prompt,record),true);
+      // Never show a numeric comparison that contradicts the spoken ruling.
+      const expected={for:1,against:-1,tie:0}[verdict.winner];
+      if(Math.sign(verdict.support-verdict.challenge)!==expected){
+        delete verdict.support;
+        delete verdict.challenge;
+      }
       if(language!=='en')verdict.decision={for:'आपकी दलील ज़्यादा मज़बूत रही',against:'विरोधी वकील की दलील ज़्यादा मज़बूत रही',tie:'दोनों पक्ष बराबर रहे'}[verdict.winner];
       return send(res,200,{verdict,events:[{role:'judge',tag:'THE VERDICT',verdict:true,text:spokenRuling(verdict)}]});
     }
@@ -209,7 +215,7 @@ export const api = async (req,res,url) => {
   const pathname=url.pathname;
   if (pathname==='/api/status'&&req.method==='GET') {
     const liveAI=Boolean(providerKey()), model=modelName();
-    return send(res,200,{liveAI,sharedStorage:localServer,model:liveAI&&isModelID(model)?model:null,version:'1.4'});
+    return send(res,200,{liveAI,sharedStorage:localServer,model:liveAI&&isModelID(model)?model:null,version:'1.4.1'});
   }
   if (!localServer && (pathname.startsWith('/api/rooms') || (pathname==='/api/gallery' && req.method!=='GET'))) return send(res,503,{error:'Shared rooms and gallery publishing are unavailable in this demo. A hosted database must be configured first.'});
   if(pathname==='/api/voice-debate' && req.method==='POST'){

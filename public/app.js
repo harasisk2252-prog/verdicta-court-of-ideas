@@ -368,7 +368,7 @@
   function renderVerdict(){const v=state.trial?.verdict;if(!v)return;
     $('#verdict-panel').hidden=false;updateJuryFeedback();text('#verdict-heading',v.decision||'A nuanced verdict');text('#verdict-reason',v.reason);text('#verdict-caution',(v.caution||'Review important factual claims independently.')+' Meters are illustrative argument assessments, not confidence probabilities.');
     const scores=[[state.trial.mode==='human-ai'?'Your case':'Affirmative case',v.support],['Opposing case',v.challenge],['Evidence depth',v.evidence]],root=$('#verdict-score');root.replaceChildren();
-    scores.forEach(([label,val])=>{const bar=el('div','score');const head=el('div','score-label'),num=Number.isFinite(Number(val))?Math.min(100,Math.max(0,Number(val))):0;head.append(el('span','',label),el('span','',String(Math.round(num))+'/100'));const track=el('div','score-bar'),fill=el('span');fill.style.width=num+'%';track.append(fill);bar.append(head,track);root.append(bar);});
+    scores.forEach(([label,val])=>{if(val==null)return;const bar=el('div','score');const head=el('div','score-label'),num=Number.isFinite(Number(val))?Math.min(100,Math.max(0,Number(val))):0;head.append(el('span','',label),el('span','',String(Math.round(num))+'/100'));const track=el('div','score-bar'),fill=el('span');fill.style.width=num+'%';track.append(fill);bar.append(head,track);root.append(bar);});
     $('#verdict-panel').scrollIntoView({behavior:'smooth',block:'nearest'});
   }
   $('#replay-action').addEventListener('click',()=>{if(!state.trial)return;const area=$('#replay-card');area.hidden=!area.hidden;if(!area.hidden){$('#replay-slider').max=state.trial.events.length-1;$('#replay-slider').value=state.index;refreshReplay();}});

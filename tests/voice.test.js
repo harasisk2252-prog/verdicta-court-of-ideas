@@ -47,8 +47,10 @@ test('judge can challenge either side, then only rule on finish',async t=>{
   const third=await (await request()).json();
   assert.equal(third.events.length,1);
   events.push(...third.events);
-  answer={winner:'for',reason:'उदाहरण अधिक स्पष्ट था।'};
+  answer={winner:'for',support:65,challenge:70,reason:'उदाहरण अधिक स्पष्ट था।'};
   const final=await (await request('finish')).json();
   assert.equal(final.verdict.winner,'for');
+  assert.equal(final.verdict.support,undefined);
+  assert.equal(final.verdict.challenge,undefined);
   assert.ok(final.events[0].verdict);
 });
