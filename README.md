@@ -1,14 +1,107 @@
-# VERDICTA — THE COURT OF IDEAS
+# VERDICTA — The Court of Ideas
 
-**A cinematic AI courtroom website.** Three debate modes, animated courtroom characters, voice playback, surprise witnesses, logic feedback, a replayable case timeline, and shareable public questions.
+**Don't just have an opinion. Defend it.**
 
-The interface takes its aesthetic from classical, warmly lit courthouses: glowing arches, parchment, dark walnut, amber and copper. The courtroom artwork is an original SVG included in the project; the site does not rely on a third-party image URL.
+[Open the courtroom](https://verdicta-courtofideas.netlify.app/) · [Try a voice debate](https://verdicta-courtofideas.netlify.app/?mode=voice#court) · [Read a completed hearing](https://verdicta-courtofideas.netlify.app/?hearing=school-start-times#transcript)
+
+Preparing for an interview or group discussion? Rehearsing an opening statement is easy. The harder part is answering an objection you didn't expect. VERDICTA turns a question into a courtroom exercise where you can practise that moment, hear the other side and review what made an argument persuasive.
+
+A general-purpose chatbot can role-play a debate. VERDICTA provides the structure up front. It assigns roles, manages speaking turns, keeps a transcript and lets you compare your own vote with a judge's ruling. Gemini plays the AI roles. The judge evaluates the arguments presented and can call a tie. **A ruling does not establish whether a claim is true.**
+
+## Try it in two minutes
+
+1. Open [voice practice](https://verdicta-courtofideas.netlify.app/?mode=voice#court). Enter **Should schools start an hour later for teenagers?**
+2. Choose English, Hindi or Hinglish, select **Start voice debate** and allow microphone access. Say why you support or oppose the proposal. After about two seconds without a transcription update, the app sends your turn. Click the draft to edit it or type instead.
+3. Answer the opposing lawyer. The judge may ask either side to support a claim. Cast a private jury vote before hearing the ruling.
+4. After an exchange, say **“Finish debate”** on its own or use the button. Compare the ruling with your vote, replay an argument and download the case dossier before refreshing.
+
+### What a turn sounds like
+
+*Illustrative Hinglish exchange. Live responses vary.*
+
+> **You:** School ek ghanta late start ho toh teenagers ko zyada sleep mil sakti hai.
+>
+> **Opposing lawyer:** Agar parents ko 8 baje office pahunchna hai, toh bachchon ko school kaun chhodega?
+>
+> **Judge:** Aap kaise check karenge ki students ko sach mein extra sleep mili?
+>
+> **You:** Ek month ka pilot karte hain. Pehle aur baad ke sleep diaries compare karenge. Early drop-off ka option bhi rakhenge.
+
+The speaker has now answered a practical objection and proposed a way to test the claim. On replay, ask yourself what evidence would change your mind.
+
+## Choose a debate mode
+
+| Mode | What happens | Availability |
+|---|---|---|
+| AI vs AI | Two advocates present openings and rebuttals. A fictional witness adds a perspective, then the judge explains the ruling. | Netlify and local. A labelled scripted demo is available without Gemini. |
+| Human vs AI | Write an opening and rebuttal, or practise a spoken exchange with contextual replies until you request a verdict. | Netlify and local. Live voice debate requires Gemini. |
+| Human vs Human | Invite a friend to a room, submit opposing arguments and request moderation. | Node server with shared storage. Rooms are disabled on the current Netlify site. |
+
+The **gallery** offers questions to try. Publishing new questions requires shared storage. The public Netlify site supports browsing the sample collection.
+
+## Features and benefits
+
+| Feature | How it helps |
+|---|---|
+| 🎭 Animated courtroom | Character spotlights, movement and captions help you follow who is speaking. |
+| 🎙️ Voice debate | Practise answering aloud. The microphone stops during replies and resumes on your turn in hands-free mode. |
+| ⚖️ Judge intervention | Practise backing up a claim when the judge asks you or the opposing lawyer for evidence. |
+| 🚨 Objection! | Open the latest advocate's argument in the reasoning lens for closer inspection. |
+| 🧠 Reasoning analysis | Examine possible logical weaknesses and consider how to strengthen a statement. |
+| 🗳️ Jury ballot | Vote for, against or undecided in your browser, then compare your view with the ruling. |
+| 📂 Case dossier | Download a text file containing testimony, the verdict when available and your optional vote. |
+| ⏪ Replay | Revisit specific statements on the timeline to see which objections each side answered. |
+| 🌐 English, Hindi and Hinglish | Choose a language for spoken practice. Recognition accuracy and available voices depend on your device. |
+
+## How voice debate works
+
+```mermaid
+flowchart TD
+    A[Speak] --> B[Browser speech recognition]
+    B --> C[Editable text draft]
+    T[Type instead] --> C
+    C --> D[Netlify Function receives topic and turn history]
+    D --> E[Gemini generates a counterargument]
+    E --> F[Optional judge question and clarification]
+    F --> G[Captions and browser speech synthesis]
+    G --> H{Your choice}
+    H -->|Continue| A
+    H -->|Type| T
+    H -->|Finish debate| I[Server asks Gemini to judge the record]
+    I --> J[Reasoned verdict, replay and dossier]
+```
+
+The browser sends text to `POST /api/voice-debate`. A turn request includes the topic, language and prior exchange so the lawyer can respond to specific points. A finish request asks the judge to compare both sides, including their handling of objections and evidence. The API key stays on the server. Browser speech recognition may process audio online.
+
+## Technology stack
+
+| Technology | Responsibility |
+|---|---|
+| HTML, CSS and JavaScript | Responsive courtroom, captions, controls and transcript |
+| CSS animations | Speaker emphasis, character movement and transitions |
+| Node.js | Shared debate logic, local HTTP server and local JSON storage |
+| Gemini AI | Arguments, rebuttals, evidence questions, reasoning feedback and rulings |
+| Web Speech API | Browser speech recognition and spoken replies |
+| Netlify Functions | Run server-side API requests on the hosted site |
+| GitHub | Version control and reviewable project history |
+| Netlify | Hosting and automatic deployments from the connected main branch |
+
+## Limitations and roadmap
+
+- **Evidence:** The judge evaluates testimony without independently retrieving or verifying sources. Fictional witnesses are illustrative. Future work includes source retrieval with separate labels for citations and verified claims.
+- **Practice history:** Voice hearings live in the current page. Download the dossier before refreshing. Planned improvements include sign-in, saved hearings and feedback on clarity, relevance, evidence and counterarguments.
+- **Multiplayer:** The Node prototype uses local JSON and three-second polling. Hosted storage, authenticated rooms and real-time updates are future work.
+- **Public use:** The Netlify function applies an IP-based rate limit. Per-user spending controls, stronger privacy protections and moderation remain future work. Avoid sensitive information.
+
+---
+
+## Developer guide
 
 ## Run locally on Windows / macOS / Linux
 
-1. Extract the ZIP and open the `verdicta` folder in **VS Code**.
+1. Clone the repository or extract the ZIP and open the folder containing `package.json` in **VS Code**.
 2. Install **Node.js 20+** if you do not have it yet. In a VS Code terminal, run `node -v` to check.
-3. From the `verdicta` folder, enter:
+3. From that folder, enter:
 
    ```bash
    npm ci
@@ -23,7 +116,7 @@ If port 3000 is occupied, set `PORT=3001` in `.env` and open http://localhost:30
 
 ## Optional: enable Gemini-powered AI agents
 
-Verdicta runs immediately as a **guided demo with no key**. The demo follows meaningful scripted debate stages, but it does not actually reason about an arbitrary question. For live, topic-specific arguments:
+Standard hearings can run as a **guided demo with no key**. Voice practice needs live Gemini access. The demo follows meaningful scripted debate stages, but it does not actually reason about an arbitrary question. For live, topic-specific arguments:
 
 1. Make a copy of `.env.example` and name it `.env`.
 2. Set `GEMINI_API_KEY=YOUR_KEY_HERE` in `.env` (create an API key in Google AI Studio).
@@ -43,27 +136,9 @@ The key is used **on the server only**, never sent to frontend JavaScript. Pleas
 
 **The AI judge does not browse or independently verify sources.** This prototype should never imply that an AI-generated claim has been proven. Source-grounding and independent fact verification would require another development phase.
 
-## Features you can use
-
-| Feature | How it works |
-|---|---|
-| Cinematic homepage | Warm, illustrated courtroom, serif typography, scroll reveals, character spotlights and camera movement |
-| AI vs AI | Two AI lawyers, rebuttals, fictional witness and cautious verdict; guided demo without key |
-| Human vs AI | Type your opening argument, see the AI challenge, add additional rebuttals |
-| Human vs Human | Create an eight-character room, share the invite URL, submit both sides and request a verdict |
-| Live spoken dialogue | Browser speech synthesis, different voice pitch/rate per role and speech-boundary subtitle tracking where supported |
-| Surprise witness | Optional entrance of another fictional perspective during the trial |
-| Case replay | Step through earlier statements using a timeline slider and forward/back controls |
-| Private jury ballot | Choose support, oppose, or undecided and compare your position with the AI judge (no simulated crowd votes) |
-| Cinematic objection | Raise an Objection! to inspect the latest lawyer argument with the reasoning lens |
-| Case dossier download | Export your current hearing transcript and verdict to a text file on your device |
-| Reasoning lens | Look for possible logical fallacies; LLM-assisted with Gemini, simple wording-pattern analysis without a key |
-| Public gallery | Browse, categorize, and publish debate questions. Launch a new case, challenge it, or invite a friend |
-| Case report | Reasoned judgment and three illustrative quality meters |
-
 ## How Human vs Human sharing works
 
-1. Select **You vs Friend** and enter a topic.
+1. Select **Human vs Human — Invite** and enter a topic.
 2. Open the room dialog and click **Create a private room**.
 3. Copy the invite link and send it to your friend.
 4. Your friend opens the link and types an argument for the opposite side.
@@ -81,7 +156,11 @@ verdicta/
 │  ├─ styles.css       # Responsive cinematic design and animations
 │  ├─ app.js           # Debate controls, voice, replay, rooms and gallery
 │  ├─ courtroom.svg    # Original courtroom art asset
-│  └─ favicon.svg      # Verdicta brand icon
+│  ├─ favicon.svg      # Verdicta brand icon
+│  ├─ hearing-player.js  # Speech and caption playback
+│  └─ voice-debate.js    # Microphone input and finish commands
+├─ netlify/functions/api.mjs  # Hosted API adapter
+├─ tests/               # API and browser logic tests
 ├─ data/                # Populated automatically when server starts
 ├─ server.js            # Backend, AI provider integration, persistence
 ├─ .env.example         # Optional Gemini configuration
@@ -94,31 +173,13 @@ verdicta/
 
 Deploy as a **Node.js web service** (for example to Render, Railway, or a VM): start command `npm start`, HTTP port from `PORT`. Keep `GEMINI_API_KEY` in host environment variables. Configure a persistent data volume if you want file-based rooms and gallery to survive redeploys. With purely static hosting such as GitHub Pages or Netlify static, only the browser-side demo can run; **rooms and shared gallery will not persist**.
 
-## Important prototype limitations
-
-- Generated arguments and verdicts **may be inaccurate or biased**. There is **no source retrieval/fact-checking tool** in this build.
-- Voice depends on available browser system voices; exact word synchronization is not guaranteed, and there is no microphone/voice recognition yet.
-- Room synchronization is 3-second polling, not WebSocket streaming. Public gallery stores questions, not full recordings.
-- Local JSON file persistence is designed for prototyping, not large-scale production. No sign-in, abuse controls, encrypted rooms, content moderation, or robust rate limits have been implemented.
-- Before exposing it to the public, add authentication, abuse prevention, moderation, persistent database, privacy controls, limits on AI spending, and proper fact-checking where appropriate.
-
-The app is meant as an **extendable, runnable MVP**, not a claim of having implemented a large-scale production platform.
-
-## New in v1.1 — The Jury & Case Dossier
-
-- **Private Jury Ballot:** cast your own support, oppose, or undecided vote; compare it with the final judge conclusion. This is a single-browser opinion and is **not** an aggregate community vote.
-- **Objection!:** a brief courtroom effect opens the reasoning lens with the latest lawyer statement, so it can be examined for *possible* flaws. Objections do not decide whether an argument is true.
-- **Save Case File:** download a text dossier of testimony, verdict, and optional private jury vote without sending data to a new service.
-
-These extras work in guided-demo and live-AI modes and require no new dependencies. For a real multi-user jury vote, implement authentication, durable vote storage, and abuse prevention before publishing vote counts.
-
 ## Netlify deployment
 
 Netlify builds with `npm run check`, publishes `public`, and bundles `netlify/functions/api.mjs`. Pushes to `main` trigger automatic deployment once the repository is connected. `.netlify/`, `.env` files and local data are excluded from Git.
 
 The existing `/api` routes for status, debates, rebuttals, verdicts, reasoning analysis and sample gallery reads run in Netlify Functions. The original cinematic UI and Node server are preserved.
 
-With Netlify AI Gateway enabled, the server uses the Gemini key and endpoint that Netlify supplies to the function. Gateway requests use the team's Netlify credits. The hearing identifies Gemini-generated testimony and shows a guided demo if generation fails. Rooms and public gallery writes require hosted storage and their controls stay disabled on this deployment.
+With Netlify AI Gateway enabled, the server uses the Gemini key and endpoint that Netlify supplies to the function. Gateway requests use the team's Netlify credits. Standard hearings identify guided fallback content. Live voice practice preserves your draft for retry if generation fails. Rooms and public gallery writes require hosted storage and their controls stay disabled on this deployment.
 
 To use your own Google key, open **Project configuration → Environment variables** on the correct Netlify project. Create `GEMINI_API_KEY`, paste the raw key into **Value**, and include the **Production** context and **Functions** scope. Optionally create `GEMINI_MODEL` with the model ID. Redeploy after changing variables. Keep the key out of the frontend and Git.
 
