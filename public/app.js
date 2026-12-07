@@ -21,8 +21,158 @@
   ];
   function toast(message){const n=$('#toast');n.textContent=message;n.classList.add('is-visible');clearTimeout(state.toastTimer);state.toastTimer=setTimeout(()=>n.classList.remove('is-visible'),4300);}
   function scrollToCourt(){const n=$('#court');n.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});}
+  let live=null;
+  const mic=new DebateMic(), draft=$('#live-draft');
+  function controls(message){
+    const busy=live.pending||live.speaking||live.paused;
+    draft.disabled=$('#live-send').disabled=!!busy;
+    $('#live-mic').disabled=!!busy;
+    $('#live-finish').disabled=!!busy||!live.trial.events.some(e=>e.role==='opponent');
+    text('#live-pause',live.paused?'Resume':'Pause');
+    text('#live-mic',live.auto?'Type instead':'Use mic');
+    text('#live-mute',live.reader.voice?'Mute replies':'Enable voice');
+    text('#live-status',live.paused?'Paused · microphone off':message);
+  }
+  function typeTurn(message='Your turn · edit and send'){
+    clearTimeout(live.timer);
+    mic.stop();
+    live.auto=false;
+    controls(message);
+  }
+  function listen(){
+    if(!live||live.paused||live.pending||live.speaking)return;
+    if(!live.auto||draft.value)return typeTurn();
+    controls('Listening · sends after 2 seconds of silence');
+    mic.listen(live.lang,words=>draft.value=words,words=>{
+      if(finishCommand(words)){
+        draft.value='';
+        if($('#live-finish').disabled)return typeTurn('Give your opening argument first.');
+        submitLive(true);
+      }else submitLive(false);
+    },typeTurn);
+  }
+  function stopLive(){
+    if(!live)return;
+    mic.stop();
+    clearTimeout(live.timer);
+    live.reader.pause();
+    live=null;
+    text('#start-voice','Start voice debate');
+    $('#live-panel').hidden=true;
+  }
+  function pauseLive(){
+    if(!live||live.paused)return;
+    live.paused=true;
+    clearTimeout(live.timer);
+    mic.stop();
+    live.reader.pause();
+    controls();
+  }
+  function advanceLive(){
+    if(!live||live.paused)return;
+    const event=live.queue.shift();
+    if(event){
+      live.trial.events.push(event);
+      live.speaking=true;
+      showScene(live.trial.events.length-1);
+      live.reader.playing=true;
+      live.reader.present(event);
+    }else if(live.trial.verdict){
+      stopLive();
+      voiceChosen=false;
+      player.voice=player.playing=false;
+      syncVoice();
+      showScene(state.index);
+    }else{
+      live.speaking=false;
+      controls('Your turn');
+      live.timer=setTimeout(listen,400);
+    }
+  }
+  async function submitLive(finish){
+    const session=live;
+    if(!session||session.paused||session.pending||session.speaking)return;
+    const words=draft.value.trim();
+    if(words.length>1200||(!finish&&!words))return typeTurn('Enter 1–1,200 characters.');
+    if(finish&&words)return typeTurn('Send or clear your draft before finishing.');
+    mic.stop();
+    clearTimeout(session.timer);
+    const {trial,lang,language}=session;
+    const turn={role:'human',text:words,tag:'YOUR ARGUMENT',language:lang};
+    const events=trial.events.slice(1);
+    if(!finish)events.push(turn);
+    session.pending=true;
+    controls(finish?'Judge reviewing the record…':'Opposing counsel is preparing a reply…');
+    try{
+      const result=await post('/api/voice-debate',{topic:trial.topic,language,action:finish?'finish':'turn',events:events.map(({role,text})=>({role,text}))});
+      if(session!==live)return;
+      session.pending=false;
+      if(!finish){trial.events.push(turn);draft.value='';}
+      if(result.verdict)trial.verdict=result.verdict;
+      session.queue=result.events.map(e=>({...e,language:lang}));
+      advanceLive();
+    }catch(error){
+      if(session!==live)return;
+      session.pending=false;
+      typeTurn('Microphone off · '+error.message+' Retry '+(finish?'Finish debate.':'Send turn.'));
+    }
+  }
+  $('#start-voice').onclick=()=>{
+    if(state.loading)return;
+    if(live){$('#live-panel').scrollIntoView({block:'center'});return;}
+    const topic=safe($('#topic-input').value,180);
+    if(topic.length<8)return toast('Enter a question of at least eight characters.');
+    player.pause();
+    const language=$('#debate-language').value,lang=language==='en'?'en-IN':'hi-IN';
+    const trial={topic,source:'ai',events:[{role:'judge',tag:'OPENING',language:lang,text:language==='en'?'Please make your opening argument.':'कृपया अपनी पहली दलील पेश करें।'}]};
+    const reader=new HearingPlayer({
+      onCaption:line=>text('#stage-subtitle',line),
+      onAdvance:advanceLive,
+      onStatus:status=>controls(roleLabel[trial.events.at(-1).role]+' · '+status+' · microphone off'),
+      onVoiceError:()=>toast('Voice unavailable. Following captions instead.')
+    });
+    reader.voice=canSpeak();
+    live={trial,reader,language,lang,queue:[],auto:true};
+    draft.value='';
+    text('#start-voice','Return to live debate');
+    $('#live-panel').hidden=false;
+    mountHearing(trial,'human-ai');
+    $('#live-panel').scrollIntoView({block:'nearest'});
+    listen();
+  };
+  draft.onfocus=()=>{if(live&&!draft.disabled)typeTurn();};
+  $('#live-mic').onclick=()=>{
+    if(live.auto)return typeTurn();
+    if(draft.value)return controls('Send or clear the draft before using the mic.');
+    draft.blur();
+    clearTimeout(live.timer);
+    live.auto=true;
+    listen();
+  };
+  $('#live-send').onclick=()=>submitLive(false);
+  $('#live-finish').onclick=()=>submitLive(true);
+  $('#live-mute').onclick=()=>{
+    const reader=live.reader;
+    if(live.speaking&&!live.paused)reader.setVoice(!reader.voice);
+    else reader.voice=!reader.voice;
+    text('#live-mute',reader.voice?'Mute replies':'Enable voice');
+  };
+  $('#live-pause').onclick=()=>{
+    if(!live.paused)return pauseLive();
+    live.paused=false;
+    controls('Waiting for the court…');
+    if(live.pending)return;
+    if(live.speaking)live.reader.play();
+    else if(live.queue.length)advanceLive();
+    else listen();
+  };
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseLive();});
+  window.addEventListener('pagehide',pauseLive);
+  $('#reset-case').addEventListener('click',stopLive);
   function setMode(mode,{scroll=false}={}){
     if(!['ai-ai','human-ai','human-human'].includes(mode))return;
+    pauseLive();
+    $('#voice-setup').hidden=mode!=='human-ai';
     state.mode=mode;$('#mode-select').value=mode;
     $$('.mode-card').forEach(n=>n.classList.toggle('is-selected',n.dataset.mode===mode));
     $('#human-input-wrap').hidden=mode!=='human-ai';$('#human-room-setup').hidden=mode!=='human-human';
@@ -104,6 +254,7 @@
   document.addEventListener('visibilitychange',()=>{if(document.hidden && player.playing)player.pause();});
 
   async function openCase(){
+    pauseLive();
     const topic=safe($('#topic-input').value,180);if(topic.length<8){toast('Give the court a question of at least eight characters.');$('#topic-input').focus();return;}
     state.topic=topic;
     if(state.mode==='human-human'){openRoomDialog();return;}
@@ -118,6 +269,7 @@
     mountHearing(trial,mode);
   }
   function mountHearing(trial,mode){
+    if(live&&live.trial!==trial)stopLive();
     const submit=$('#start-debate');
     $('#read-transcript').disabled=false;
     trial.mode=mode;
@@ -150,16 +302,24 @@
     text('#stage-pill',event.role==='human'?'● YOUR TESTIMONY':(state.trial.recorded?'● SAVED GEMINI':source==='ai'?'● GEMINI':'● GUIDED DEMO')+(event.verdict?' VERDICT':' HEARING'));
     text('#stage-subtitle',`“${event.text}”`);
     text('#scene-progress',`${String(i+1).padStart(2,'0')} / ${String(state.trial.events.length).padStart(2,'0')} — ${event.tag.toLowerCase()}`);
-    text('#court-state-label',last?'VERDICT ISSUED':'HEARING IN PROGRESS');
+    text('#court-state-label',last&&(!live||event.verdict)?'VERDICT ISSUED':'HEARING IN PROGRESS');
     $('#scene-rail span').style.width=String((i+1)/state.trial.events.length*100)+'%';
     $('#next-scene').disabled=last;$('#witness-action').disabled=last||i<2||event.role==='witness'||i>=state.trial.events.findIndex(e=>e.role==='witness');$('#verdict-action').disabled=last||i<2;$('#replay-action').disabled=i<1;
     text('#next-scene',last?'Hearing complete ✓':'Next testimony →');
     $('#rebuttal-card').hidden=state.trial.mode!=='human-ai'||last||i<2||i>=state.trial.events.findIndex(e=>e.role==='witness');
     if(!$('#replay-card').hidden)refreshReplay();
-    renderTranscript(i);player.present(event);
+    renderTranscript(i);
+    if(live){
+      if(!i){text('#stage-pill','● VOICE PRACTICE');text('#evidence-summary',state.trial.topic+' · Live practice');}
+      $('#replay-action').disabled=true;
+      if(event.verdict)renderVerdict();
+      return;
+    }
+    player.present(event);
     if(last)renderVerdict();else $('#verdict-panel').hidden=true;
   }
   function openTranscript(){
+    pauseLive();
     const trial=state.trial;
     if(!trial)return;
     player.pause();
@@ -207,7 +367,7 @@
   $('#verdict-action').addEventListener('click',deliverVerdict);
   function renderVerdict(){const v=state.trial?.verdict;if(!v)return;
     $('#verdict-panel').hidden=false;updateJuryFeedback();text('#verdict-heading',v.decision||'A nuanced verdict');text('#verdict-reason',v.reason);text('#verdict-caution',(v.caution||'Review important factual claims independently.')+' Meters are illustrative argument assessments, not confidence probabilities.');
-    const scores=[['Affirmative case',v.support],['Opposing case',v.challenge],['Evidence depth',v.evidence]],root=$('#verdict-score');root.replaceChildren();
+    const scores=[[state.trial.mode==='human-ai'?'Your case':'Affirmative case',v.support],['Opposing case',v.challenge],['Evidence depth',v.evidence]],root=$('#verdict-score');root.replaceChildren();
     scores.forEach(([label,val])=>{const bar=el('div','score');const head=el('div','score-label'),num=Number.isFinite(Number(val))?Math.min(100,Math.max(0,Number(val))):0;head.append(el('span','',label),el('span','',String(Math.round(num))+'/100'));const track=el('div','score-bar'),fill=el('span');fill.style.width=num+'%';track.append(fill);bar.append(head,track);root.append(bar);});
     $('#verdict-panel').scrollIntoView({behavior:'smooth',block:'nearest'});
   }
@@ -270,7 +430,7 @@
   });
 
   // Debate reasoning coach: actual LLM when configured, transparent heuristic fallback otherwise.
-  function openAnalysis(value=''){player.pause();$('#analysis-text').value=value||$('#human-argument').value||'';$('#analysis-results').replaceChildren();$('#analysis-dialog').hidden=false;$('#analysis-text').focus();}
+  function openAnalysis(value=''){pauseLive();player.pause();$('#analysis-text').value=value||$('#human-argument').value||'';$('#analysis-results').replaceChildren();$('#analysis-dialog').hidden=false;$('#analysis-text').focus();}
   $('#analyze-own').addEventListener('click',()=>openAnalysis($('#human-argument').value));
   function closeDialog(selector){$(selector).hidden=true;if(selector==='#room-dialog')clearInterval(state.roomTimer);}
   $('#analysis-close').addEventListener('click',()=>closeDialog('#analysis-dialog'));
@@ -308,7 +468,7 @@
   $('#share-case').addEventListener('click',publishTopic);$('#publish-topic').addEventListener('click',publishTopic);
 
   // Human vs Human: invite by room code, poll JSON endpoint for near-live transcript.
-  function openRoomDialog(){player.pause();state.topic=safe($('#topic-input').value,180);$('#room-dialog').hidden=false;$('#room-create-area').hidden=false;$('#room-live-area').hidden=true;text('#room-description',state.sharedStorage?'Create a private debate room and invite a friend to defend the other side. The room link opens the same shared hearing.':'Shared multiplayer rooms are unavailable in this demo. A hosted database must be connected first.');}
+  function openRoomDialog(){pauseLive();player.pause();state.topic=safe($('#topic-input').value,180);$('#room-dialog').hidden=false;$('#room-create-area').hidden=false;$('#room-live-area').hidden=true;text('#room-description',state.sharedStorage?'Create a private debate room and invite a friend to defend the other side. The room link opens the same shared hearing.':'Shared multiplayer rooms are unavailable in this demo. A hosted database must be connected first.');}
   $('#room-close').addEventListener('click',()=>closeDialog('#room-dialog'));
   function roomLink(room){const url=new URL(window.location.href);url.hash='room='+room.id;return url.toString();}
   function roomSide(){return $('#room-message-side').value;}
@@ -341,7 +501,7 @@
   $('#room-verdict-button').addEventListener('click',async()=>{if(!state.room)return;const btn=$('#room-verdict-button');btn.disabled=true;text(btn,'The judge is deliberating…');try{await post('/api/rooms/'+state.room.id+'/verdict',{});await pollRoom();toast('The moderator has delivered a verdict.');}catch(e){toast(e.message||'Verdict unavailable.');}finally{text(btn,'Ask the judge for a verdict ⚖');btn.disabled=false;}});
 
   $$('.dialog-backdrop').forEach(backdrop=>backdrop.addEventListener('click',e=>{if(e.target===backdrop)closeDialog('#'+backdrop.id);}));
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'){$$('.dialog-backdrop').forEach(n=>n.hidden=true);clearInterval(state.roomTimer);player.pause();}});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){pauseLive();$$('.dialog-backdrop').forEach(n=>n.hidden=true);clearInterval(state.roomTimer);player.pause();}});
   let observer=null;
   if('IntersectionObserver' in window){
     observer=new IntersectionObserver(items=>{items.forEach(item=>{if(item.isIntersecting&&item.target instanceof Element){item.target.classList.add('is-visible');observer.unobserve(item.target);}})},{threshold:.12});
@@ -364,6 +524,7 @@
     event.preventDefault();openExample(true).catch(()=>toast('The saved hearing could not be loaded.'));
   });
   async function boot(){
+    if(new URLSearchParams(location.search).get('mode')==='voice')setMode('human-ai');
     await Promise.all([loadStatus(),loadGallery()]);
     const match=location.hash.match(/^#room=([A-Fa-f0-9]{8})$/);
     if(match){setMode('human-human');await enterRoom(match[1]);return;}

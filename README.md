@@ -125,3 +125,11 @@ To use your own Google key, open **Project configuration → Environment variabl
 To enable shared storage, provision a hosted database such as Supabase and implement a transactional room/message/gallery storage adapter with schema migrations. Database credentials alone do not activate rooms in this release. Local `npm start` continues to use JSON persistence, including all room routes. No paid database was created.
 
 Run `npm run check` and `npm test`. Tests cover the local Node API and the Netlify adapter; room test data is isolated in a temporary directory.
+
+### Spoken Human vs AI practice
+
+Open /?mode=voice#court, choose English, Hindi or Hinglish, and select Start voice debate. Browser speech recognition may use online services. Hindi and Hinglish use hi-IN. Accuracy and voice availability depend on the browser and installed voices. No separate transcription key is required.
+
+The browser submits text after two seconds without a recognition update. Focus the draft to edit manually. Pause, switching tabs, and opening the transcript stop listening. The mic stays off during replies. Say "Finish debate" by itself or select Finish debate after an exchange. The judge assesses the arguments and may request evidence during the hearing. This does not verify claims.
+
+POST /api/voice-debate uses the existing server-side Gemini configuration. Each request sends the topic and previous text turns. The live record is held in the page, so download a dossier before refreshing. Provider failures leave the draft available for retry.

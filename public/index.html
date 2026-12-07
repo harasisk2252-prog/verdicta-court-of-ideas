@@ -10,9 +10,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&display=swap" rel="stylesheet"/>
   <link rel="icon" type="image/svg+xml" href="favicon.svg"/>
-  <link rel="stylesheet" href="styles.css?v=hearing-2"/>
-  <script src="hearing-player.js" defer></script>
-  <script src="app.js?v=hearing-2" defer></script>
+  <link rel="stylesheet" href="styles.css?v=voice-1"/>
+  <script src="hearing-player.js?v=voice-1" defer></script>
+  <script src="voice-debate.js?v=1" defer></script>
+  <script src="app.js?v=voice-1" defer></script>
 </head>
 <body>
   <div class="grain" aria-hidden="true"></div>
@@ -61,6 +62,13 @@
             <div class="mode-picker"><label class="input-label" for="mode-select">COURTROOM MODE</label><select id="mode-select"><option value="ai-ai">AI vs AI — Observe</option><option value="human-ai">Human vs AI — Challenge</option><option value="human-human">Human vs Human — Invite</option></select></div>
             <div id="human-input-wrap" class="human-input-wrap" hidden><label class="input-label" for="human-argument">YOUR OPENING ARGUMENT</label><textarea id="human-argument" rows="3" maxlength="1200" placeholder="State your position. The opposing AI will respond..."></textarea><button class="inline-analyze" id="analyze-own" type="button">✳ Check my reasoning</button></div>
             <div id="human-room-setup" class="human-room-setup" hidden><label class="input-label" for="screen-name">YOUR DISPLAY NAME</label><input id="screen-name" maxlength="35" placeholder="Your name" value="Guest thinker"/><div class="room-side"><label for="room-side">YOUR POSITION</label><select id="room-side"><option value="for">For the motion</option><option value="against">Against the motion</option></select></div><p class="tiny-help">Create a room to get a shareable invite link. A second browser or friend can join the same hearing.</p></div>
+            <div id="voice-setup" hidden>
+              <label class="input-label" for="debate-language">VOICE PRACTICE</label>
+              <select id="debate-language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="hinglish">Hinglish</option></select>
+              <p class="tiny-help">Your browser may process audio online. After two seconds of silence your words go to Gemini. Click the draft to edit before sending.</p>
+              <button class="button button-primary button-wide" id="start-voice">Start voice debate</button>
+              <p class="tiny-help">Or submit your written opening with the button below.</p>
+            </div>
             <button id="start-debate" class="button button-primary button-wide">Open this case <span>↗</span></button>
             <p class="composer-note" id="mode-note">✦ The court will present both sides before delivering a verdict.</p>
             <a class="sample-reading" href="?hearing=school-start-times#transcript">Read a completed hearing ↗</a>
@@ -79,6 +87,18 @@
                 <div class="stage-subtitle" id="stage-subtitle">“Justice begins when we hear the other side.”</div>
               </div>
             </div>
+            <section id="live-panel" hidden aria-label="Voice debate">
+              <strong id="live-status" role="status"></strong>
+              <textarea id="live-draft" rows="2" maxlength="1200" aria-label="Your next argument" placeholder="Speak or type your argument…"></textarea>
+              <div class="live-actions">
+                <button class="icon-button" id="live-mic">Use mic</button>
+                <button class="icon-button icon-button-strong" id="live-send">Send turn</button>
+                <button class="icon-button" id="live-pause">Pause</button>
+                <button class="icon-button" id="live-mute">Mute replies</button>
+                <button class="icon-button" id="live-finish">Finish debate</button>
+              </div>
+              <p class="tiny-help">Say “Finish debate” or “बहस खत्म करो” on its own for a ruling. Pause stops the microphone and playback.</p>
+            </section>
             <div class="trial-controls"><div class="case-position"><span class="control-caption" id="playback-state" aria-live="polite">PLAYBACK</span><div id="scene-progress">Awaiting opening statement</div></div><div class="controls-buttons"><button type="button" class="icon-button icon-button-strong" id="play-hearing" disabled>▶ Play hearing</button><button type="button" class="icon-button" id="voice-toggle" title="Toggle spoken dialogue" aria-label="Toggle spoken dialogue" aria-pressed="false">♬ <span id="voice-label">Voice off</span></button><button type="button" class="icon-button" id="next-scene" disabled>Next testimony <span>→</span></button></div></div>
             <div class="progress-rail" id="scene-rail" aria-label="Hearing progress"><span></span></div>
             <div class="trial-actions"><button type="button" class="text-action" id="witness-action" disabled>✦ Summon witness</button><button type="button" class="text-action" id="verdict-action" disabled>⚖ Deliver verdict</button><button type="button" class="text-action" id="replay-action" disabled>↺ Replay hearing</button><button type="button" class="text-action" id="objection-action" disabled>⚡ Objection!</button><button type="button" class="text-action" id="dossier-action" disabled>⇩ Save case file</button></div>

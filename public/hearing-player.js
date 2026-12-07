@@ -28,9 +28,10 @@ class HearingPlayer {
   present(event) {
     this.cancel();
     this.role=event.role;
+    this.language=event.language||'en-US';
     this.parts=[];
     // Small chunks also avoid the long-utterance limit in some desktop voices.
-    for(const sentence of event.text.match(/[^.!?]+[.!?]*[”"’]?/g)||[event.text]){
+    for(const sentence of event.text.match(/[^.!?।]+[.!?।]*[”"’]?/g)||[event.text]){
       let part='';
       for(const word of sentence.trim().split(/\s+/)){
         if(part && part.length+word.length>140){this.parts.push(part);part='';}
@@ -90,10 +91,10 @@ class HearingPlayer {
       const synth=window.speechSynthesis;
       const voice=new SpeechSynthesisUtterance(line);
       this.utterance=voice;
-      const voices=synth.getVoices().filter(v=>/^en\b/i.test(v.lang.replace('_','-'))).sort((a,b)=>Number(b.localService)-Number(a.localService));
+      const voices=synth.getVoices().filter(v=>v.lang.slice(0,2).toLowerCase()===this.language.slice(0,2)).sort((a,b)=>Number(b.localService)-Number(a.localService));
       const profiles={advocate:[0,1.03,1.07],opponent:[1,.98,.91],judge:[2,.93,.98],witness:[3,.99,1.04],human:[0,1,1]};
       const [index,rate,pitch]=profiles[this.role]||profiles.judge;
-      voice.lang='en-US';voice.rate=rate;voice.pitch=pitch;
+      voice.lang=this.language;voice.rate=rate;voice.pitch=pitch;
       if(voices.length){voice.voice=voices[index%voices.length];voice.lang=voice.voice.lang;}
       this.onStatus('Starting voice');
       this.timer=setTimeout(fail,6500);

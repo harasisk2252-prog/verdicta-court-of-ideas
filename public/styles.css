@@ -57,3 +57,10 @@
 .reader-turn h3{font:600 18px/1.35 var(--serif);margin:0 0 2px}
 .reader-turn p{font-size:16px;line-height:1.6;margin:6px 0 0}
 .sample-reading{display:inline-block;margin-top:10px;color:#f1c899;text-decoration:underline;text-underline-offset:3px;font-size:13px}
+
+#voice-setup, #live-panel {padding:16px;margin:14px 0;border:1px solid #936932;border-radius:14px;background:#231810;color:#f5d49b}
+#live-panel:not([hidden]) ~ .trial-controls,#live-panel:not([hidden]) ~ #scene-rail {display:none}
+.live-actions {display:flex;gap:8px;flex-wrap:wrap}
+#live-draft,#debate-language {width:100%;margin:10px 0;padding:10px;background:#160f0b;color:#fff0d2;border:1px solid #84623e;border-radius:8px;font:inherit}
+#live-panel .icon-button {height:auto;width:auto;white-space:normal;padding:10px}
+#live-panel .tiny-help,#voice-setup .tiny-help {margin:10px 0;color:#dbbf99}
